@@ -14,6 +14,11 @@
   }
 
   function bootstrap() {
+    if (BombSweep._bootstrapped) {
+      return;
+    }
+    BombSweep._bootstrapped = true;
+
     const canvas = document.getElementById('game-canvas');
     const stageElement = document.getElementById('canvas-stage');
     const frameElement = document.getElementById('canvas-frame');
@@ -234,27 +239,13 @@
         bindBtn.type = 'button';
         bindBtn.className = 'bind-btn';
         bindBtn.dataset.controlAction = entry.action;
+        bindBtn.dataset.controlLabel = entry.label;
         if (isListening) {
           bindBtn.classList.add('is-listening');
           bindBtn.textContent = 'Press key...';
         } else {
           bindBtn.textContent = fmt(codes[0]);
         }
-
-        bindBtn.addEventListener('click', () => {
-          if (!audio) {
-            return;
-          }
-          if (listeningAction === entry.action) {
-            cancelControlCapture();
-            setControlsValidation('Key rebinding canceled.');
-            return;
-          }
-          listeningAction = entry.action;
-          input.setCapturePaused(true);
-          setControlsValidation(`Press a new key for ${entry.label}...`);
-          renderControlsEditor(audio.getSettings());
-        });
 
         keysWrap.appendChild(bindBtn);
 
@@ -445,21 +436,8 @@
         playBtn.type = 'button';
         playBtn.className = 'level-play-btn';
         playBtn.disabled = !unlocked;
+        playBtn.dataset.levelId = String(level.id);
         playBtn.textContent = completed ? 'Replay' : unlocked ? 'Play' : 'Locked';
-        playBtn.addEventListener('click', (event) => {
-          event.stopPropagation();
-          launchLevelWithTransition(level.id);
-        });
-
-        if (unlocked) {
-          card.addEventListener('click', () => {
-            progress.setSelectedLevelId(level.id);
-            state.loadLevel(level.id);
-            game.render();
-            renderLevelSelectGrid();
-            updateSelectedLevelLabel();
-          });
-        }
 
         bottom.appendChild(bestEl);
         bottom.appendChild(playBtn);
@@ -1063,7 +1041,59 @@
       });
     }
 
+    if (controlsBindingsGrid) {
+      controlsBindingsGrid.addEventListener('click', (event) => {
+        const bindBtn = event.target.closest('.bind-btn');
+        if (!bindBtn || !audio) {
+          return;
+        }
+        const action = bindBtn.dataset.controlAction;
+        const label = bindBtn.dataset.controlLabel || action;
+        if (!action) {
+          return;
+        }
+        if (listeningAction === action) {
+          cancelControlCapture();
+          setControlsValidation('Key rebinding canceled.');
+          return;
+        }
+        listeningAction = action;
+        input.setCapturePaused(true);
+        setControlsValidation(`Press a new key for ${label}...`);
+        renderControlsEditor(audio.getSettings());
+      });
+    }
+
+    levelGrid.addEventListener('click', (event) => {
+      const playBtn = event.target.closest('.level-play-btn');
+      if (playBtn) {
+        const id = Number(playBtn.dataset.levelId);
+        if (Number.isFinite(id) && progress.isUnlocked(id)) {
+          launchLevelWithTransition(id);
+        }
+        return;
+      }
+
+      const card = event.target.closest('.level-card.is-unlocked');
+      if (card) {
+        const id = Number(card.dataset.levelId);
+        if (Number.isFinite(id) && progress.isUnlocked(id)) {
+          progress.setSelectedLevelId(id);
+          state.loadLevel(id);
+          game.markDirty();
+          game.render();
+          renderLevelSelectGrid();
+          updateSelectedLevelLabel();
+        }
+      }
+    });
+
     const handleControlCaptureKeyDown = (event) => {
+      if (event.code === 'F3' && !listeningAction) {
+        event.preventDefault();
+        game.toggleDiagnostics();
+        return;
+      }
       if (!listeningAction || !audio) {
         return;
       }
@@ -1243,6 +1273,7 @@
 
     const handleResize = () => {
       renderer.resize();
+      game.markDirty();
       game.render();
     };
 
@@ -1253,6 +1284,7 @@
       if (transitionTimerId !== null) {
         global.clearTimeout(transitionTimerId);
       }
+      BombSweep._bootstrapped = false;
       game.destroy();
     });
 

@@ -245,8 +245,10 @@
       return false;
     }
 
-    const dist = Math.hypot(hazard.x - player.x, hazard.y - player.y);
-    const hitByDistance = dist < (hazard.size + player.size) * 0.42;
+    const dx = hazard.x - player.x;
+    const dy = hazard.y - player.y;
+    const hitRadius = (hazard.size + player.size) * 0.42;
+    const hitByDistance = dx * dx + dy * dy < hitRadius * hitRadius;
     const hitByCell =
       hazard.phase !== 'moving' &&
       !player.isMoving &&
@@ -284,15 +286,11 @@
     for (let i = 0; i < state.hazards.length; i += 1) {
       const hazard = state.hazards[i];
 
-      // Tick per-bomb shock cooldowns
-      const bombKeys = Object.keys(hazard.bombShockCooldowns);
-      for (let k = 0; k < bombKeys.length; k += 1) {
-        const bId = bombKeys[k];
-        if (hazard.bombShockCooldowns[bId] > 0) {
-          hazard.bombShockCooldowns[bId] = Math.max(
-            0,
-            hazard.bombShockCooldowns[bId] - dt
-          );
+      // Tick per-bomb shock cooldowns without allocating an Object.keys array each frame
+      const cooldowns = hazard.bombShockCooldowns;
+      for (const bId in cooldowns) {
+        if (cooldowns[bId] > 0) {
+          cooldowns[bId] = Math.max(0, cooldowns[bId] - dt);
         }
       }
 

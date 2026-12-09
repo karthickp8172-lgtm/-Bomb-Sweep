@@ -212,6 +212,13 @@
         hooks
       );
 
+      const cellKeys = new Set();
+      const arenaCols = state.arena ? state.arena.cols : 20;
+      for (let c = 0; c < propagation.cells.length; c += 1) {
+        const cell = propagation.cells[c];
+        cellKeys.add(cell.row * arenaCols + cell.col);
+      }
+
       const explosion = {
         id: `EXP-${bomb.id}-${state.explosions.length + createdExplosions.length + 1}`,
         sourceBombId: bomb.id,
@@ -219,6 +226,8 @@
         originCol: bomb.col,
         originRow: bomb.row,
         cells: propagation.cells,
+        cellKeys,
+        arenaCols,
         destroyedObstacles: obstacleResult.destroyed,
         damagedObstacles: obstacleResult.damaged,
         damagedPlayer: false,
@@ -248,10 +257,8 @@
           continue;
         }
 
-        const caughtInBlast = propagation.cells.some(
-          (cell) => cell.col === other.col && cell.row === other.row
-        );
-        if (caughtInBlast) {
+        const otherKey = other.row * arenaCols + other.col;
+        if (cellKeys.has(otherKey)) {
           other.chainTriggeredBy = bomb.id;
           queue.push({ bomb: other, depth: entry.depth + 1 });
         }
@@ -270,6 +277,14 @@
     const arena = state.arena;
     const visualCol = Math.floor((player.x - arena.offsetX) / arena.tileSize);
     const visualRow = Math.floor((player.y - arena.offsetY) / arena.tileSize);
+
+    if (explosion.cellKeys) {
+      const cols = explosion.arenaCols || arena.cols;
+      return (
+        explosion.cellKeys.has(player.row * cols + player.col) ||
+        explosion.cellKeys.has(visualRow * cols + visualCol)
+      );
+    }
 
     for (let i = 0; i < explosion.cells.length; i += 1) {
       const cell = explosion.cells[i];
@@ -319,53 +334,59 @@
     }
 
     const chainEnabled = isChainReactionEnabled(state, config);
-    const remaining = [];
 
-    for (let i = 0; i < state.explosions.length; i += 1) {
-      const explosion = state.explosions[i];
-      explosion.elapsed += dt;
+    if (state.explosions.length > 0) {
+      let writeIdx = 0;
+      for (let i = 0; i < state.explosions.length; i += 1) {
+        const explosion = state.explosions[i];
+        explosion.elapsed += dt;
 
-      if (player.alive && isPlayerInExplosion(state, explosion)) {
-        applyPlayerDamage(state, config, explosion, callbacks);
-      }
+        if (player.alive && isPlayerInExplosion(state, explosion)) {
+          applyPlayerDamage(state, config, explosion, callbacks);
+        }
 
-      if (chainEnabled && explosion.elapsed <= explosion.activeCollisionDuration) {
-        for (let b = 0; b < state.bombs.length; b += 1) {
-          const other = state.bombs[b];
-          if (
-            other.secured ||
-            other.detonated ||
-            (state.detonatedBombIds && state.detonatedBombIds.has(other.id))
-          ) {
-            continue;
-          }
-          const inBlast = explosion.cells.some(
-            (cell) => cell.col === other.col && cell.row === other.row
-          );
-          if (inBlast) {
-            other.chainTriggeredBy = explosion.sourceBombId;
-            detonateBomb(state, config, other, callbacks);
+        if (chainEnabled && explosion.elapsed <= explosion.activeCollisionDuration) {
+          const cols = explosion.arenaCols || (state.arena ? state.arena.cols : 20);
+          for (let b = 0; b < state.bombs.length; b += 1) {
+            const other = state.bombs[b];
+            if (
+              other.secured ||
+              other.detonated ||
+              (state.detonatedBombIds && state.detonatedBombIds.has(other.id))
+            ) {
+              continue;
+            }
+            const inBlast = explosion.cellKeys
+              ? explosion.cellKeys.has(other.row * cols + other.col)
+              : explosion.cells.some(
+                  (cell) => cell.col === other.col && cell.row === other.row
+                );
+            if (inBlast) {
+              other.chainTriggeredBy = explosion.sourceBombId;
+              detonateBomb(state, config, other, callbacks);
+            }
           }
         }
-      }
 
-      if (explosion.elapsed < explosion.duration) {
-        remaining.push(explosion);
+        if (explosion.elapsed < explosion.duration) {
+          state.explosions[writeIdx] = explosion;
+          writeIdx += 1;
+        }
       }
+      state.explosions.length = writeIdx;
     }
 
-    state.explosions = remaining;
-
-    if (Array.isArray(state.obstacleEffects)) {
-      const activeEffects = [];
+    if (Array.isArray(state.obstacleEffects) && state.obstacleEffects.length > 0) {
+      let writeIdx = 0;
       for (let i = 0; i < state.obstacleEffects.length; i += 1) {
         const effect = state.obstacleEffects[i];
         effect.elapsed += dt;
         if (effect.elapsed < effect.duration) {
-          activeEffects.push(effect);
+          state.obstacleEffects[writeIdx] = effect;
+          writeIdx += 1;
         }
       }
-      state.obstacleEffects = activeEffects;
+      state.obstacleEffects.length = writeIdx;
     }
   }
 

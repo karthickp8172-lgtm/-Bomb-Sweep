@@ -31,6 +31,72 @@
       this.highContrast = false;
       this.textScale = 1.0;
       this.controls = config.CONTROLS;
+
+      // Offscreen static floor & permanent walls cache to avoid 240+ per-frame tile draws
+      this.terrainCacheCanvas =
+        typeof document !== 'undefined' ? document.createElement('canvas') : null;
+      this.terrainCacheCtx = this.terrainCacheCanvas
+        ? this.terrainCacheCanvas.getContext('2d')
+        : null;
+      this.terrainCacheKey = '';
+      this.terrainCacheStats = { hits: 0, rebuilds: 0 };
+    }
+
+    invalidateTerrainCache() {
+      this.terrainCacheKey = '';
+    }
+
+    buildTerrainCacheKey(state) {
+      const arena = state.arena;
+      return `${state.currentLevelId}|${arena.cols}x${arena.rows}|${this.canvas.width}x${this.canvas.height}|${this.highContrast ? 1 : 0}|${arena.terrainVersion || 0}`;
+    }
+
+    ensureTerrainCache(state) {
+      if (!this.terrainCacheCanvas || !this.terrainCacheCtx || !state.arena) {
+        return false;
+      }
+
+      const key = this.buildTerrainCacheKey(state);
+      if (this.terrainCacheKey === key) {
+        this.terrainCacheStats.hits += 1;
+        return true;
+      }
+
+      const { LOGICAL_WIDTH, LOGICAL_HEIGHT } = this.config.CANVAS;
+      if (
+        this.terrainCacheCanvas.width !== this.canvas.width ||
+        this.terrainCacheCanvas.height !== this.canvas.height
+      ) {
+        this.terrainCacheCanvas.width = this.canvas.width;
+        this.terrainCacheCanvas.height = this.canvas.height;
+      }
+
+      const cacheCtx = this.terrainCacheCtx;
+      cacheCtx.save();
+      cacheCtx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
+      cacheCtx.fillStyle = this.config.PALETTE.BG_VOID;
+      cacheCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+      const arena = state.arena;
+      const { WALL } = this.config.ARENA.TILE_TYPES;
+      const tileSize = arena.tileSize;
+      for (let row = 0; row < arena.rows; row += 1) {
+        for (let col = 0; col < arena.cols; col += 1) {
+          const tile = arena.grid[row][col];
+          const x = arena.offsetX + col * tileSize;
+          const y = arena.offsetY + row * tileSize;
+          if (tile === WALL) {
+            this.drawWallTile(cacheCtx, x, y, tileSize, row, col, arena);
+          } else {
+            this.drawFloorTile(cacheCtx, x, y, tileSize, row, col);
+          }
+        }
+      }
+
+      cacheCtx.restore();
+      this.terrainCacheKey = key;
+      this.terrainCacheStats.rebuilds += 1;
+      return true;
     }
 
     setReducedMotion(reduced) {
@@ -88,13 +154,14 @@
       if (this.canvas.width !== backingWidth || this.canvas.height !== backingHeight) {
         this.canvas.width = backingWidth;
         this.canvas.height = backingHeight;
+        this.invalidateTerrainCache();
       }
 
       this.scaleX = backingWidth / LOGICAL_WIDTH;
       this.scaleY = backingHeight / LOGICAL_HEIGHT;
     }
 
-    render(state) {
+    render(state, diagnostics = null) {
       const ctx = this.ctx;
       const { LOGICAL_WIDTH, LOGICAL_HEIGHT, HUD_HEIGHT } = this.config.CANVAS;
 
@@ -115,7 +182,12 @@
         ctx.translate(shake.offsetX, shake.offsetY);
       }
 
-      this.drawArena(ctx, state.arena, state.obstacles);
+      if (this.ensureTerrainCache(state)) {
+        ctx.drawImage(this.terrainCacheCanvas, 0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        this.drawActiveObstacles(ctx, state.arena, state.obstacles);
+      } else {
+        this.drawArena(ctx, state.arena, state.obstacles);
+      }
       this.drawObstacleEffects(ctx, state.obstacleEffects, state.arena);
       this.drawSafeZones(ctx, state.safeZones);
       this.drawSwitches(ctx, state.switches);
@@ -136,7 +208,30 @@
         this.drawPauseOverlay(ctx);
       }
 
+      if (diagnostics && diagnostics.visible) {
+        this.drawDiagnosticsOverlay(ctx, diagnostics);
+      }
+
       ctx.restore();
+    }
+
+    drawActiveObstacles(ctx, arena, obstacles) {
+      if (!arena || !obstacles) {
+        return;
+      }
+      const { OBSTACLE } = this.config.ARENA.TILE_TYPES;
+      const tileSize = arena.tileSize;
+      for (const key in obstacles) {
+        const obs = obstacles[key];
+        if (!obs || obs.destroyed) {
+          continue;
+        }
+        if (arena.grid[obs.row] && arena.grid[obs.row][obs.col] === OBSTACLE) {
+          const x = arena.offsetX + obs.col * tileSize;
+          const y = arena.offsetY + obs.row * tileSize;
+          this.drawObstacleTile(ctx, x, y, tileSize, obs);
+        }
+      }
     }
 
     drawArena(ctx, arena, obstacles = {}) {
@@ -673,10 +768,13 @@
         return;
       }
 
+      ctx.save();
       for (let i = 0; i < particles.length; i += 1) {
         const p = particles[i];
-        const alpha = Math.max(0, 1 - p.elapsed / p.life);
-        ctx.save();
+        const alpha = 1 - p.elapsed / p.life;
+        if (alpha <= 0) {
+          continue;
+        }
         ctx.globalAlpha = alpha;
         ctx.fillStyle = p.color;
         if (p.shape === 'circle') {
@@ -686,8 +784,8 @@
         } else {
           ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
         }
-        ctx.restore();
       }
+      ctx.restore();
     }
 
     drawExplosions(ctx, explosions, arena) {
@@ -1298,6 +1396,47 @@
       ctx.font = '13px "Courier New", monospace';
       ctx.fillStyle = palette.HUD_LABEL;
       ctx.fillText('Press R to Restart  •  Esc for Title', LOGICAL_WIDTH / 2, boxY + 112);
+    }
+
+    drawDiagnosticsOverlay(ctx, d) {
+      const boxW = 246;
+      const boxH = 82;
+      const boxX = this.config.CANVAS.LOGICAL_WIDTH - boxW - 10;
+      const boxY = this.config.CANVAS.HUD_HEIGHT + 8;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+      ctx.fillRect(boxX, boxY, boxW, boxH);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = 'bold 10px "Courier New", monospace';
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(
+        `PERF // ${d.fps} FPS (${d.avgFrameMs.toFixed(1)}ms avg)`,
+        boxX + 8,
+        boxY + 7
+      );
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(
+        `UPD ${d.lastUpdateMs.toFixed(2)}ms • RND ${d.lastRenderMs.toFixed(2)}ms`,
+        boxX + 8,
+        boxY + 23
+      );
+      ctx.fillText(
+        `PTCL ${d.particles} • EXP ${d.explosions} • SKIP ${d.skippedIdleRenders}`,
+        boxX + 8,
+        boxY + 39
+      );
+      ctx.fillText(
+        `CACHE H:${this.terrainCacheStats.hits} R:${this.terrainCacheStats.rebuilds}`,
+        boxX + 8,
+        boxY + 55
+      );
+      ctx.restore();
     }
   }
 

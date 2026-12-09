@@ -91,13 +91,13 @@
   }
 
   function beginStep(entity, arena, targetCol, targetRow, durationSeconds) {
-    const target = getTileCenter(arena, targetCol, targetRow);
+    const halfTile = arena.tileSize / 2;
     entity.col = targetCol;
     entity.row = targetRow;
     entity.fromX = entity.x;
     entity.fromY = entity.y;
-    entity.targetX = target.x;
-    entity.targetY = target.y;
+    entity.targetX = arena.offsetX + targetCol * arena.tileSize + halfTile;
+    entity.targetY = arena.offsetY + targetRow * arena.tileSize + halfTile;
     entity.isMoving = true;
     entity.moveProgress = 0;
     entity.moveDuration = durationSeconds;
@@ -205,29 +205,38 @@
     };
   }
 
-  function advanceEntityTween(entity, dt) {
+  const SHARED_MOTION_RESULT = { leftoverDt: 0 };
+  const SHARED_TWEEN_RESULT = { completed: false, leftoverDt: 0 };
+
+  function advanceEntityTween(entity, dt, out = null) {
+    const res = out || { completed: false, leftoverDt: 0 };
     if (!entity.isMoving) {
-      return { completed: false, leftoverDt: 0 };
+      res.completed = false;
+      res.leftoverDt = 0;
+      return res;
     }
 
     const duration = Math.max(0.001, entity.moveDuration || 0.125);
     const nextProgress = entity.moveProgress + dt / duration;
 
     if (nextProgress >= 1) {
-      const leftoverDt = (nextProgress - 1) * duration;
+      res.leftoverDt = (nextProgress - 1) * duration;
       entity.x = entity.targetX;
       entity.y = entity.targetY;
       entity.fromX = entity.targetX;
       entity.fromY = entity.targetY;
       entity.moveProgress = 1;
       entity.isMoving = false;
-      return { completed: true, leftoverDt };
+      res.completed = true;
+      return res;
     }
 
     entity.moveProgress = nextProgress;
     entity.x = entity.fromX + (entity.targetX - entity.fromX) * nextProgress;
     entity.y = entity.fromY + (entity.targetY - entity.fromY) * nextProgress;
-    return { completed: false, leftoverDt: 0 };
+    res.completed = false;
+    res.leftoverDt = 0;
+    return res;
   }
 
   function updateMotion(state, dt, callbacks = {}) {
@@ -238,14 +247,14 @@
       if (!bomb.isMoving) {
         continue;
       }
-      const res = advanceEntityTween(bomb, dt);
+      const res = advanceEntityTween(bomb, dt, SHARED_TWEEN_RESULT);
       if (res.completed && typeof callbacks.onBombStepComplete === 'function') {
         callbacks.onBombStepComplete(bomb);
       }
     }
 
     if (state.player.isMoving) {
-      const playerRes = advanceEntityTween(state.player, dt);
+      const playerRes = advanceEntityTween(state.player, dt, SHARED_TWEEN_RESULT);
       if (playerRes.completed) {
         maxLeftoverDt = playerRes.leftoverDt;
         if (typeof callbacks.onPlayerStepComplete === 'function') {
@@ -254,7 +263,8 @@
       }
     }
 
-    return { leftoverDt: maxLeftoverDt };
+    SHARED_MOTION_RESULT.leftoverDt = maxLeftoverDt;
+    return SHARED_MOTION_RESULT;
   }
 
   BombSweep.GridMovement = Object.freeze({

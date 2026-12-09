@@ -101,7 +101,7 @@
         const levels = this.levelRegistry.getAll();
         const validIds = new Set(levels.map((lvl) => lvl.id));
 
-        const completed = Array.isArray(parsed.completedLevelIds)
+        const rawCompleted = Array.isArray(parsed.completedLevelIds)
           ? Array.from(
               new Set(
                 parsed.completedLevelIds
@@ -111,8 +111,10 @@
             ).sort((a, b) => a - b)
           : [];
 
-        // Enforce prerequisite-based unlocking so tampered/partial saves stay valid
-        const unlocked = this.deriveUnlockedIds(completed);
+        // Enforce contiguous prerequisite-based progression so corrupted saves recover consistently
+        const unlocked = this.deriveUnlockedIds(rawCompleted);
+        const unlockedSet = new Set(unlocked);
+        const completed = rawCompleted.filter((id) => unlockedSet.has(id));
 
         const parsedSelected = Number(parsed.selectedLevelId);
         const selectedLevelId =
@@ -261,11 +263,20 @@
         this.data.completedLevelIds.sort((a, b) => a - b);
       }
 
+      const safeScore =
+        typeof score === 'number' && Number.isFinite(score) && score >= 0
+          ? Math.round(score)
+          : 0;
+      const safeTimeRemaining =
+        typeof timeRemaining === 'number' && Number.isFinite(timeRemaining)
+          ? Math.max(0, timeRemaining)
+          : 0;
+
       const prevBestScore = this.data.bestScores[levelId] || 0;
-      if (score > prevBestScore) {
-        this.data.bestScores[levelId] = score;
+      if (safeScore > prevBestScore) {
+        this.data.bestScores[levelId] = safeScore;
       }
-      this.data.campaignScores[levelId] = Math.max(0, Math.round(score));
+      this.data.campaignScores[levelId] = safeScore;
 
       if (typeof completionTime === 'number' && Number.isFinite(completionTime) && completionTime >= 0) {
         const roundedElapsed = Math.round(completionTime * 10) / 10;
@@ -276,7 +287,7 @@
         this.data.campaignTimes[levelId] = roundedElapsed;
       }
 
-      const roundedRemaining = Math.max(0, Math.round(timeRemaining));
+      const roundedRemaining = Math.max(0, Math.round(safeTimeRemaining));
       const prevBestRemaining = this.data.bestTimeRemaining[levelId];
       if (typeof prevBestRemaining !== 'number' || roundedRemaining > prevBestRemaining) {
         this.data.bestTimeRemaining[levelId] = roundedRemaining;

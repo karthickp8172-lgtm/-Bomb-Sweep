@@ -642,11 +642,11 @@
     }
 
     startMusic() {
-      if (this.musicPlaying) {
+      if (this.musicPlaying && this.musicTimerId !== null) {
         return;
       }
       this.musicPlaying = true;
-      if (!this.enabled || !this.ctx) {
+      if (!this.enabled || !this.ctx || this.musicTimerId !== null) {
         return;
       }
       this.musicTimerId = global.setInterval(() => {

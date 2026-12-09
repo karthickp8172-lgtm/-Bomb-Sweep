@@ -17,8 +17,71 @@
       this.isRunning = false;
       this.lastTimestamp = 0;
       this.settingsReturnMode = BombSweep.GAME_MODES.TITLE;
+      this.needsRender = true;
+      this.pausedByVisibility = false;
+      this.visibilityListenerAttached = false;
+      this.unsubscribeModeListener = null;
+
+      this.diagnostics = {
+        visible: false,
+        fps: 0,
+        frameCountInWindow: 0,
+        fpsWindowStart: 0,
+        avgFrameMs: 0,
+        lastFrameMs: 0,
+        lastUpdateMs: 0,
+        lastRenderMs: 0,
+        renderedFrames: 0,
+        skippedIdleRenders: 0,
+        particles: 0,
+        explosions: 0,
+      };
 
       this.tick = this.tick.bind(this);
+      this.handleVisibilityChange = this.handleVisibilityChange.bind(this);
+    }
+
+    markDirty() {
+      this.needsRender = true;
+    }
+
+    setDiagnosticsVisible(visible) {
+      this.diagnostics.visible = Boolean(visible);
+      this.needsRender = true;
+      this.render();
+    }
+
+    toggleDiagnostics() {
+      this.setDiagnosticsVisible(!this.diagnostics.visible);
+      return this.diagnostics.visible;
+    }
+
+    getDiagnostics() {
+      this.diagnostics.particles = this.state.particles ? this.state.particles.length : 0;
+      this.diagnostics.explosions = this.state.explosions ? this.state.explosions.length : 0;
+      return {
+        ...this.diagnostics,
+        terrainCache: this.renderer && this.renderer.terrainCacheStats
+          ? { ...this.renderer.terrainCacheStats }
+          : { hits: 0, rebuilds: 0 },
+      };
+    }
+
+    handleVisibilityChange() {
+      if (typeof document === 'undefined') {
+        return;
+      }
+      if (document.hidden) {
+        this.lastTimestamp = 0;
+        if (this.state.isPlaying()) {
+          this.pausedByVisibility = true;
+          this.togglePause();
+        }
+      } else {
+        this.lastTimestamp = 0;
+        this.input.clear();
+        this.needsRender = true;
+      }
     }
 
     applySettings(settings) {
@@ -67,6 +130,16 @@
     init() {
       this.renderer.resize();
       this.input.attach();
+      if (typeof document !== 'undefined' && !this.visibilityListenerAttached) {
+        document.addEventListener('visibilitychange', this.handleVisibilityChange);
+        this.visibilityListenerAttached = true;
+      }
+      if (!this.unsubscribeModeListener && this.state && typeof this.state.onModeChange === 'function') {
+        this.unsubscribeModeListener = this.state.onModeChange(() => {
+          this.needsRender = true;
+        });
+      }
+      this.needsRender = true;
       this.render();
       this.startLoop();
     }
@@ -239,17 +312,85 @@
         return;
       }
 
+      if (typeof document !== 'undefined' && document.hidden) {
+        this.lastTimestamp = 0;
+        if (this.isRunning) {
+          this.rafId = global.requestAnimationFrame(this.tick);
+        }
+        return;
+      }
+
+      const nowPerf =
+        global.performance && typeof global.performance.now === 'function'
+          ? global.performance.now()
+          : Date.now();
+
       let dt = 0;
       if (this.lastTimestamp > 0) {
-        dt = Math.min(
-          (timestamp - this.lastTimestamp) / 1000,
-          this.config.GAME.MAX_DELTA_SECONDS
-        );
+        const rawDt = (timestamp - this.lastTimestamp) / 1000;
+        if (rawDt > 0 && Number.isFinite(rawDt)) {
+          dt = Math.min(rawDt, this.config.GAME.MAX_DELTA_SECONDS);
+        }
       }
       this.lastTimestamp = timestamp;
 
+      const u0 =
+        global.performance && typeof global.performance.now === 'function'
+          ? global.performance.now()
+          : Date.now();
       this.update(dt);
-      this.render();
+      const u1 =
+        global.performance && typeof global.performance.now === 'function'
+          ? global.performance.now()
+          : Date.now();
+      this.diagnostics.lastUpdateMs = u1 - u0;
+
+      const hasLiveVisualEffects =
+        this.state.isPlaying() ||
+        (this.state.isFinalVictory() &&
+          (this.state.celebrationTimer > 0 ||
+            (this.state.particles && this.state.particles.length > 0))) ||
+        (this.state.explosions && this.state.explosions.length > 0);
+
+      if (hasLiveVisualEffects || this.needsRender) {
+        const r0 =
+          global.performance && typeof global.performance.now === 'function'
+            ? global.performance.now()
+            : Date.now();
+        this.render();
+        const r1 =
+          global.performance && typeof global.performance.now === 'function'
+            ? global.performance.now()
+            : Date.now();
+        this.diagnostics.lastRenderMs = r1 - r0;
+        this.diagnostics.renderedFrames += 1;
+        this.needsRender = false;
+      } else {
+        this.diagnostics.lastRenderMs = 0;
+        this.diagnostics.skippedIdleRenders += 1;
+      }
+
+      const endPerf =
+        global.performance && typeof global.performance.now === 'function'
+          ? global.performance.now()
+          : Date.now();
+      this.diagnostics.lastFrameMs = endPerf - nowPerf;
+      this.diagnostics.avgFrameMs =
+        this.diagnostics.avgFrameMs === 0
+          ? this.diagnostics.lastFrameMs
+          : this.diagnostics.avgFrameMs * 0.9 + this.diagnostics.lastFrameMs * 0.1;
+
+      this.diagnostics.frameCountInWindow += 1;
+      if (this.diagnostics.fpsWindowStart === 0) {
+        this.diagnostics.fpsWindowStart = endPerf;
+      } else if (endPerf - this.diagnostics.fpsWindowStart >= 1000) {
+        this.diagnostics.fps = Math.round(
+          (this.diagnostics.frameCountInWindow * 1000) /
+            (endPerf - this.diagnostics.fpsWindowStart)
+        );
+        this.diagnostics.frameCountInWindow = 0;
+        this.diagnostics.fpsWindowStart = endPerf;
+      }
 
       if (this.isRunning) {
         this.rafId = global.requestAnimationFrame(this.tick);
@@ -995,12 +1136,22 @@
     }
 
     render() {
-      this.renderer.render(this.state);
+      this.diagnostics.particles = this.state.particles ? this.state.particles.length : 0;
+      this.diagnostics.explosions = this.state.explosions ? this.state.explosions.length : 0;
+      this.renderer.render(this.state, this.diagnostics);
     }
 
     destroy() {
       this.stopLoop();
       this.input.destroy();
+      if (typeof document !== 'undefined' && this.visibilityListenerAttached) {
+        document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+        this.visibilityListenerAttached = false;
+      }
+      if (typeof this.unsubscribeModeListener === 'function') {
+        this.unsubscribeModeListener();
+        this.unsubscribeModeListener = null;
+      }
       if (this.audio && typeof this.audio.destroy === 'function') {
         this.audio.destroy();
       }

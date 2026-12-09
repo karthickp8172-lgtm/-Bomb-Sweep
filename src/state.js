@@ -108,20 +108,44 @@
       this.completionSummary = null;
       this.celebrationTimer = 0;
       this.celebrationCooldown = 0;
+      this.lastLoadWarning = null;
 
       this.loadLevel(this.currentLevelId);
     }
 
-    loadLevel(levelId) {
-      const levelConfig = this.levelRegistry.getById(levelId);
-      if (!levelConfig) {
-        throw new Error(`Level ${levelId} not found in LevelRegistry.`);
+    findFallbackValidLevel() {
+      const levels = this.levelRegistry.getAll();
+      for (let i = 0; i < levels.length; i += 1) {
+        const candidate = levels[i];
+        if (typeof BombSweep.validateLevelConfig !== 'function') {
+          return candidate;
+        }
+        if (BombSweep.validateLevelConfig(candidate).valid) {
+          return candidate;
+        }
       }
+      return levels[0] || null;
+    }
 
-      if (typeof BombSweep.validateLevelConfig === 'function') {
+    loadLevel(levelId) {
+      let levelConfig = this.levelRegistry.getById(levelId);
+      this.lastLoadWarning = null;
+
+      if (!levelConfig) {
+        this.lastLoadWarning = `Level ${levelId} not found; fell back to Sector 01.`;
+        levelConfig = this.findFallbackValidLevel();
+        if (!levelConfig) {
+          throw new Error('No playable level configurations available.');
+        }
+      } else if (typeof BombSweep.validateLevelConfig === 'function') {
         const check = BombSweep.validateLevelConfig(levelConfig);
         if (!check.valid) {
-          throw new Error(`Invalid level ${levelId}: ${check.errors.join('; ')}`);
+          this.lastLoadWarning = `Invalid level ${levelId} (${check.errors.join('; ')}); fell back to valid level.`;
+          const fallback = this.findFallbackValidLevel();
+          if (!fallback) {
+            throw new Error(`Invalid level ${levelId}: ${check.errors.join('; ')}`);
+          }
+          levelConfig = fallback;
         }
       }
 
@@ -308,7 +332,29 @@
         return { ...hazard };
       });
 
-      this.limits = { ...level.limits };
+      const rawLimits = level.limits || {};
+      const safeTimeSeconds =
+        typeof rawLimits.timeSeconds === 'number' &&
+        Number.isFinite(rawLimits.timeSeconds) &&
+        rawLimits.timeSeconds > 0
+          ? rawLimits.timeSeconds
+          : this.config.GAME.ROUND_DURATION_SECONDS;
+      this.limits = {
+        ...rawLimits,
+        timeSeconds: safeTimeSeconds,
+        maxMoves:
+          typeof rawLimits.maxMoves === 'number' &&
+          Number.isFinite(rawLimits.maxMoves) &&
+          rawLimits.maxMoves >= 1
+            ? Math.floor(rawLimits.maxMoves)
+            : 100,
+        maxPushes:
+          typeof rawLimits.maxPushes === 'number' &&
+          Number.isFinite(rawLimits.maxPushes) &&
+          rawLimits.maxPushes >= 1
+            ? Math.floor(rawLimits.maxPushes)
+            : 40,
+      };
       this.score = 0;
       this.displayScore = 0;
       this.scorePulseRemaining = 0;
@@ -316,7 +362,7 @@
       this.comboCount = 0;
       this.maxComboInLevel = 0;
       this.bombShockCount = 0;
-      this.timeRemaining = level.limits.timeSeconds;
+      this.timeRemaining = this.limits.timeSeconds;
       this.elapsedTime = 0;
       this.movesUsed = 0;
       this.pushesUsed = 0;

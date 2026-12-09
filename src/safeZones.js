@@ -194,16 +194,17 @@
       }
     }
 
-    if (Array.isArray(state.secureEffects)) {
-      const active = [];
+    if (Array.isArray(state.secureEffects) && state.secureEffects.length > 0) {
+      let writeIdx = 0;
       for (let i = 0; i < state.secureEffects.length; i += 1) {
         const effect = state.secureEffects[i];
         effect.elapsed += dt;
         if (effect.elapsed < effect.duration) {
-          active.push(effect);
+          state.secureEffects[writeIdx] = effect;
+          writeIdx += 1;
         }
       }
-      state.secureEffects = active;
+      state.secureEffects.length = writeIdx;
     }
   }
 
