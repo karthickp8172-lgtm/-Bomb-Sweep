@@ -92,6 +92,121 @@
     293.66, 0, 440.0, 523.25, 0, 440.0, 392.0, 329.63,
   ];
 
+  const VALID_DIFFICULTIES = new Set(['relaxed', 'standard', 'intense']);
+  const VALID_TEXT_SCALES = new Set(['normal', 'large', 'xlarge']);
+  const EDITABLE_ACTIONS = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'PAUSE', 'RESTART', 'BACK'];
+  const ACTION_LABELS = Object.freeze({
+    UP: 'Move Up',
+    DOWN: 'Move Down',
+    LEFT: 'Move Left',
+    RIGHT: 'Move Right',
+    PAUSE: 'Pause / Resume',
+    RESTART: 'Restart Level',
+    BACK: 'Back / Menu',
+  });
+  const DISALLOWED_BIND_CODES = new Set([
+    'Tab',
+    'CapsLock',
+    'MetaLeft',
+    'MetaRight',
+    'ContextMenu',
+    'Unidentified',
+  ]);
+
+  function getDefaultControlsMap() {
+    const cfgControls = (BombSweep.CONFIG && BombSweep.CONFIG.CONTROLS) || {
+      UP: ['KeyW', 'ArrowUp'],
+      DOWN: ['KeyS', 'ArrowDown'],
+      LEFT: ['KeyA', 'ArrowLeft'],
+      RIGHT: ['KeyD', 'ArrowRight'],
+      PAUSE: ['KeyP', 'Space'],
+      RESTART: ['KeyR'],
+      BACK: ['Escape'],
+      START: ['Enter', 'Space'],
+    };
+    const clone = {};
+    const keys = Object.keys(cfgControls);
+    for (let i = 0; i < keys.length; i += 1) {
+      clone[keys[i]] = [...cfgControls[keys[i]]];
+    }
+    return clone;
+  }
+
+  function formatKeyCode(code) {
+    if (!code || typeof code !== 'string') {
+      return '---';
+    }
+    if (code.startsWith('Key') && code.length === 4) {
+      return code.slice(3);
+    }
+    if (code.startsWith('Digit') && code.length === 6) {
+      return code.slice(5);
+    }
+    const special = {
+      ArrowUp: '↑',
+      ArrowDown: '↓',
+      ArrowLeft: '←',
+      ArrowRight: '→',
+      Space: 'Space',
+      Escape: 'Esc',
+      Enter: 'Enter',
+      ShiftLeft: 'L-Shift',
+      ShiftRight: 'R-Shift',
+      ControlLeft: 'L-Ctrl',
+      ControlRight: 'R-Ctrl',
+      AltLeft: 'L-Alt',
+      AltRight: 'R-Alt',
+      Backspace: 'Bksp',
+    };
+    return special[code] || code;
+  }
+
+  function sanitizeControls(rawControls) {
+    const defaults = getDefaultControlsMap();
+    if (!rawControls || typeof rawControls !== 'object' || Array.isArray(rawControls)) {
+      return defaults;
+    }
+
+    const result = {};
+    const usedByOther = new Set();
+
+    for (let i = 0; i < EDITABLE_ACTIONS.length; i += 1) {
+      const action = EDITABLE_ACTIONS[i];
+      const rawList = Array.isArray(rawControls[action])
+        ? rawControls[action]
+        : defaults[action];
+      const filtered = [];
+      for (let j = 0; j < rawList.length; j += 1) {
+        const code = rawList[j];
+        if (
+          typeof code === 'string' &&
+          code.length > 0 &&
+          !DISALLOWED_BIND_CODES.has(code) &&
+          !usedByOther.has(code) &&
+          !filtered.includes(code)
+        ) {
+          filtered.push(code);
+        }
+      }
+      result[action] = filtered.length > 0 ? filtered : [...defaults[action]];
+      for (let k = 0; k < result[action].length; k += 1) {
+        usedByOther.add(result[action][k]);
+      }
+    }
+
+    result.START = [...(defaults.START || ['Enter', 'Space'])];
+    return result;
+  }
+
+  function cloneControls(controlsMap) {
+    const copy = {};
+    const keys = Object.keys(controlsMap || {});
+    for (let i = 0; i < keys.length; i += 1) {
+      copy[keys[i]] = [...controlsMap[keys[i]]];
+    }
+    return copy;
+  }
+
   function clamp01(value, fallback) {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
       return fallback;
@@ -147,6 +262,10 @@
         musicVolume: 0.35,
         muted: false,
         reducedMotion: detectSystemReducedMotion(),
+        difficulty: 'standard',
+        highContrast: false,
+        textScale: 'normal',
+        controls: getDefaultControlsMap(),
       };
       const storage = this.getStorage();
       if (!storage) {
@@ -171,6 +290,17 @@
             typeof parsed.reducedMotion === 'boolean'
               ? parsed.reducedMotion
               : defaults.reducedMotion,
+          difficulty: VALID_DIFFICULTIES.has(parsed.difficulty)
+            ? parsed.difficulty
+            : defaults.difficulty,
+          highContrast:
+            typeof parsed.highContrast === 'boolean'
+              ? parsed.highContrast
+              : defaults.highContrast,
+          textScale: VALID_TEXT_SCALES.has(parsed.textScale)
+            ? parsed.textScale
+            : defaults.textScale,
+          controls: sanitizeControls(parsed.controls),
         };
       } catch (_err) {
         return defaults;
@@ -191,7 +321,10 @@
     }
 
     getSettings() {
-      return { ...this.settings };
+      return {
+        ...this.settings,
+        controls: cloneControls(this.settings.controls),
+      };
     }
 
     setSfxVolume(volume) {
@@ -219,6 +352,129 @@
       this.settings.reducedMotion = Boolean(reducedMotion);
       this.saveSettings();
       this.notifySettings();
+    }
+
+    setDifficulty(difficulty) {
+      if (!VALID_DIFFICULTIES.has(difficulty)) {
+        return false;
+      }
+      this.settings.difficulty = difficulty;
+      this.saveSettings();
+      this.notifySettings();
+      return true;
+    }
+
+    setHighContrast(highContrast) {
+      this.settings.highContrast = Boolean(highContrast);
+      this.saveSettings();
+      this.notifySettings();
+    }
+
+    setTextScale(textScale) {
+      if (!VALID_TEXT_SCALES.has(textScale)) {
+        return false;
+      }
+      this.settings.textScale = textScale;
+      this.saveSettings();
+      this.notifySettings();
+      return true;
+    }
+
+    findControlConflict(action, code) {
+      const controls = this.settings.controls || {};
+      for (let i = 0; i < EDITABLE_ACTIONS.length; i += 1) {
+        const otherAction = EDITABLE_ACTIONS[i];
+        if (otherAction === action) {
+          continue;
+        }
+        const codes = controls[otherAction] || [];
+        if (codes.includes(code)) {
+          return {
+            action: otherAction,
+            label: ACTION_LABELS[otherAction] || otherAction,
+          };
+        }
+      }
+      return null;
+    }
+
+    rebindControl(action, newCode, slot = 0) {
+      if (!EDITABLE_ACTIONS.includes(action)) {
+        return {
+          ok: false,
+          reason: 'invalid_action',
+          message: `Unknown control action: ${action}`,
+        };
+      }
+      if (
+        typeof newCode !== 'string' ||
+        newCode.length === 0 ||
+        DISALLOWED_BIND_CODES.has(newCode)
+      ) {
+        return {
+          ok: false,
+          reason: 'disallowed_key',
+          message: 'That key cannot be assigned to a game action.',
+        };
+      }
+
+      const conflict = this.findControlConflict(action, newCode);
+      if (conflict) {
+        return {
+          ok: false,
+          reason: 'conflict',
+          conflictAction: conflict.action,
+          conflictLabel: conflict.label,
+          message: `Conflict: "${formatKeyCode(newCode)}" is already bound to ${conflict.label}.`,
+        };
+      }
+
+      const current = [...(this.settings.controls[action] || [])];
+      if (current[slot] === newCode) {
+        return {
+          ok: true,
+          unchanged: true,
+          codes: current,
+        };
+      }
+
+      const updated = current.filter((code) => code !== newCode);
+      if (slot === 0) {
+        if (updated.length > 0) {
+          updated[0] = newCode;
+        } else {
+          updated.push(newCode);
+        }
+      } else {
+        updated.push(newCode);
+      }
+
+      this.settings.controls[action] = updated;
+      this.saveSettings();
+      this.notifySettings();
+
+      return {
+        ok: true,
+        unchanged: false,
+        codes: [...updated],
+      };
+    }
+
+    restoreDefaults() {
+      this.settings = {
+        sfxVolume: 0.7,
+        musicVolume: 0.35,
+        muted: false,
+        reducedMotion: false,
+        difficulty: 'standard',
+        highContrast: false,
+        textScale: 'normal',
+        controls: getDefaultControlsMap(),
+      };
+      this.syncGainNodes();
+      this.saveSettings();
+      this.notifySettings();
+      return this.getSettings();
     }
 
     onSettingsChange(listener) {
@@ -471,4 +727,5 @@
 
   BombSweep.SOUND_PROFILES = SOUND_PROFILES;
   BombSweep.AudioManager = AudioManager;
+  BombSweep.formatKeyCode = formatKeyCode;
 })(window);

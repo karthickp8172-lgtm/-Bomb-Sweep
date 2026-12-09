@@ -70,6 +70,7 @@
       const firstLevel = this.levelRegistry.getFirstLevel();
       this.currentLevelId = firstLevel.id;
       this.currentLevelConfig = firstLevel;
+      this.difficultyId = 'standard';
 
       this.arena = null;
       this.player = null;
@@ -185,14 +186,19 @@
         typeof level.blastRadius === 'number'
           ? level.blastRadius
           : this.config.BOMB.DEFAULT_BLAST_RADIUS;
+      const diffProfile = this.getDifficultyProfile();
 
       this.bombs = level.bombs.map((bomb) => {
         const pos = tileToCenter(arena, bomb.col, bomb.row);
         const fuseRule = bomb.fuseRule || defaultFuseRule;
-        const fuseDuration =
+        const baseFuseDuration =
           typeof bomb.fuseDuration === 'number'
             ? bomb.fuseDuration
             : this.config.BOMB.DEFAULT_FUSE_DURATION;
+        const fuseDuration = Math.max(
+          diffProfile.minFuseSeconds || 10,
+          Math.round(baseFuseDuration * (diffProfile.fuseMultiplier || 1) * 10) / 10
+        );
 
         return {
           id: bomb.id,
@@ -209,6 +215,7 @@
           isMoving: false,
           moveProgress: 1,
           moveDuration: this.config.BOMB.STEP_DURATION_SECONDS,
+          baseFuseDuration,
           fuseDuration,
           fuseRemaining: fuseDuration,
           fuseRule,
@@ -291,7 +298,12 @@
 
       this.hazards = (level.hazards || []).map((hazard) => {
         if (BombSweep.HazardSystem) {
-          return BombSweep.HazardSystem.createHazardState(hazard, arena, this.config);
+          return BombSweep.HazardSystem.createHazardState(
+            hazard,
+            arena,
+            this.config,
+            diffProfile
+          );
         }
         return { ...hazard };
       });
@@ -314,6 +326,71 @@
       this.completionSummary = null;
       this.celebrationTimer = 0;
       this.celebrationCooldown = 0;
+    }
+
+    getDifficultyProfile(difficultyId = this.difficultyId) {
+      const profiles = this.config.DIFFICULTY_PROFILES || {};
+      return (
+        profiles[difficultyId] ||
+        profiles.standard || {
+          id: 'standard',
+          label: 'STANDARD',
+          fuseMultiplier: 1.0,
+          minFuseSeconds: 10,
+          hazardIntervalMultiplier: 1.0,
+          hazardPenaltyMultiplier: 1.0,
+          hazardWarmupBonusSeconds: 0,
+        }
+      );
+    }
+
+    applyDifficultyProfile(difficultyId) {
+      const profile = this.getDifficultyProfile(difficultyId);
+      const changed = this.difficultyId !== profile.id;
+      this.difficultyId = profile.id;
+      if (!changed) {
+        return;
+      }
+
+      for (let i = 0; i < this.bombs.length; i += 1) {
+        const bomb = this.bombs[i];
+        if (bomb.secured || bomb.detonated) {
+          continue;
+        }
+        const base = bomb.baseFuseDuration || bomb.fuseDuration;
+        const newDuration = Math.max(
+          profile.minFuseSeconds || 10,
+          Math.round(base * (profile.fuseMultiplier || 1) * 10) / 10
+        );
+        const ratio =
+          bomb.fuseDuration > 0
+            ? Math.max(0, Math.min(1, bomb.fuseRemaining / bomb.fuseDuration))
+            : 1;
+        bomb.fuseDuration = newDuration;
+        if (!bomb.fuseActive) {
+          bomb.fuseRemaining = newDuration;
+        } else {
+          const safeFloor = Math.min(bomb.fuseRemaining, 5);
+          bomb.fuseRemaining = Math.max(
+            safeFloor,
+            Math.min(newDuration, Math.round(newDuration * ratio * 10) / 10)
+          );
+        }
+      }
+
+      for (let i = 0; i < this.hazards.length; i += 1) {
+        const h = this.hazards[i];
+        const baseInterval = h.baseStepIntervalSeconds || h.stepIntervalSeconds;
+        const basePenalty = h.baseBombFusePenaltySeconds || h.bombFusePenaltySeconds;
+        h.stepIntervalSeconds = Math.max(
+          0.45,
+          Math.round(baseInterval * (profile.hazardIntervalMultiplier || 1) * 100) / 100
+        );
+        h.bombFusePenaltySeconds = Math.max(
+          1,
+          Math.round(basePenalty * (profile.hazardPenaltyMultiplier || 1) * 10) / 10
+        );
+      }
     }
 
     setMode(nextMode) {

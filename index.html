@@ -133,6 +133,21 @@
           <div class="hazard-strip" aria-hidden="true"></div>
         </div>
 
+        <!-- Pause Menu Overlay -->
+        <div id="pause-menu-screen" class="overlay-screen pause-menu-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="pause-heading">
+          <div class="pause-card">
+            <p class="arcade-badge">SYSTEM STANDBY</p>
+            <h2 id="pause-heading" class="pause-title">GAME PAUSED</h2>
+            <p class="pause-subtitle">Fuses and patrol hazards are halted.</p>
+            <div class="pause-actions">
+              <button id="pause-resume-btn" class="start-btn" type="button">Resume Game</button>
+              <button id="pause-settings-btn" class="secondary-btn" type="button">Settings</button>
+              <button id="pause-restart-btn" class="secondary-btn" type="button">Restart Level</button>
+              <button id="pause-title-btn" class="secondary-btn" type="button">Return to Title</button>
+            </div>
+          </div>
+        </div>
+
         <!-- Settings Overlay -->
         <div id="settings-screen" class="overlay-screen settings-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
           <div class="hazard-strip" aria-hidden="true"></div>
@@ -141,12 +156,14 @@
             <div class="panel-header">
               <div>
                 <p class="arcade-badge">SYSTEM PREFERENCES</p>
-                <h2 id="settings-heading" class="panel-title">AUDIO &amp; DISPLAY</h2>
+                <h2 id="settings-heading" class="panel-title">GAMEPLAY &amp; ACCESSIBILITY</h2>
               </div>
               <p class="progress-summary">SAVED LOCALLY</p>
             </div>
 
             <div class="settings-grid">
+              <div class="settings-section-title">AUDIO &amp; FEEDBACK</div>
+
               <label class="setting-row" for="music-volume-slider">
                 <div class="setting-info">
                   <span class="setting-label">MUSIC VOLUME</span>
@@ -171,6 +188,20 @@
                 <button id="mute-toggle" class="toggle-btn" type="button" aria-pressed="false">OFF</button>
               </div>
 
+              <div class="settings-section-title">GAMEPLAY &amp; ACCESSIBILITY</div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">DIFFICULTY</span>
+                  <span id="difficulty-desc" class="setting-value">Balanced arcade fuse &amp; hazard pacing</span>
+                </div>
+                <div id="difficulty-group" class="segmented-group" role="group" aria-label="Gameplay Difficulty">
+                  <button class="segmented-btn" type="button" data-difficulty="relaxed">Relaxed</button>
+                  <button class="segmented-btn is-active" type="button" data-difficulty="standard">Standard</button>
+                  <button class="segmented-btn" type="button" data-difficulty="intense">Intense</button>
+                </div>
+              </div>
+
               <div class="setting-row setting-toggle-row">
                 <div class="setting-info">
                   <span class="setting-label">REDUCED MOTION</span>
@@ -178,12 +209,50 @@
                 </div>
                 <button id="reduced-motion-toggle" class="toggle-btn" type="button" aria-pressed="false">OFF</button>
               </div>
+
+              <div class="setting-row setting-toggle-row">
+                <div class="setting-info">
+                  <span class="setting-label">HIGH CONTRAST</span>
+                  <span class="setting-desc">Boosts visibility for bombs, safe zones, and hazards</span>
+                </div>
+                <button id="high-contrast-toggle" class="toggle-btn" type="button" aria-pressed="false">OFF</button>
+              </div>
+
+              <div class="setting-row setting-toggle-row">
+                <div class="setting-info">
+                  <span class="setting-label">TEXT SCALING</span>
+                  <span class="setting-desc">Scales HUD and menu text legibility</span>
+                </div>
+                <div id="text-scale-group" class="segmented-group" role="group" aria-label="Text Scaling">
+                  <button class="segmented-btn is-active" type="button" data-text-scale="normal">100%</button>
+                  <button class="segmented-btn" type="button" data-text-scale="large">115%</button>
+                  <button class="segmented-btn" type="button" data-text-scale="xlarge">130%</button>
+                </div>
+              </div>
+
+              <div class="settings-section-title">KEYBOARD CONTROLS</div>
+
+              <div class="setting-row">
+                <div id="controls-bindings-grid" class="controls-editor-grid" role="list"></div>
+                <p id="controls-validation-msg" class="controls-validation-msg" aria-live="polite"></p>
+              </div>
+            </div>
+
+            <div id="settings-reset-confirm" class="new-game-confirm is-hidden" role="alertdialog" aria-labelledby="settings-reset-confirm-text">
+              <p id="settings-reset-confirm-text" class="new-game-confirm-text">
+                Restore all audio, accessibility, difficulty, and control settings to factory defaults? Campaign progress and achievements are preserved.
+              </p>
+              <div class="new-game-confirm-actions">
+                <button id="confirm-restore-defaults-btn" class="danger-outline-btn is-armed" type="button">Confirm Restore</button>
+                <button id="cancel-restore-defaults-btn" class="secondary-btn" type="button">Cancel</button>
+              </div>
             </div>
 
             <div class="panel-footer">
-              <button id="test-sfx-btn" class="secondary-btn" type="button">
-                Test Sound
-              </button>
+              <div class="reset-group">
+                <button id="test-sfx-btn" class="secondary-btn" type="button">Test Sound</button>
+                <button id="restore-defaults-btn" class="danger-outline-btn" type="button">Restore Defaults</button>
+              </div>
               <button id="settings-back-btn" class="secondary-btn" type="button">
                 Return to Menu
               </button>

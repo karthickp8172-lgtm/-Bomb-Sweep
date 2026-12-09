@@ -28,10 +28,35 @@
       this.scaleX = 1;
       this.scaleY = 1;
       this.reducedMotion = false;
+      this.highContrast = false;
+      this.textScale = 1.0;
+      this.controls = config.CONTROLS;
     }
 
     setReducedMotion(reduced) {
       this.reducedMotion = Boolean(reduced);
+    }
+
+    setHighContrast(enabled) {
+      this.highContrast = Boolean(enabled);
+    }
+
+    setTextScale(scale) {
+      this.textScale =
+        typeof scale === 'number' && Number.isFinite(scale)
+          ? Math.max(0.85, Math.min(1.4, scale))
+          : 1.0;
+    }
+
+    setControls(controls) {
+      if (controls && typeof controls === 'object') {
+        this.controls = controls;
+      }
+    }
+
+    scaleFontSize(basePx, maxPx) {
+      const scaled = Math.round(basePx * this.textScale);
+      return typeof maxPx === 'number' ? Math.min(maxPx, scaled) : scaled;
     }
 
     resize() {
@@ -256,39 +281,62 @@
         const boxH = zone.height - pad * 2;
 
         if (isInactive) {
-          ctx.fillStyle = 'rgba(100, 116, 139, 0.14)';
+          ctx.fillStyle = this.highContrast
+            ? 'rgba(148, 163, 184, 0.25)'
+            : 'rgba(100, 116, 139, 0.14)';
         } else if (isRejecting) {
-          ctx.fillStyle = 'rgba(239, 68, 68, 0.24)';
+          ctx.fillStyle = this.highContrast
+            ? 'rgba(255, 42, 85, 0.42)'
+            : 'rgba(239, 68, 68, 0.24)';
         } else if (isOccupied) {
-          ctx.fillStyle = 'rgba(34, 197, 94, 0.34)';
+          ctx.fillStyle = this.highContrast
+            ? 'rgba(0, 255, 136, 0.44)'
+            : 'rgba(34, 197, 94, 0.34)';
         } else {
-          ctx.fillStyle = palette.SAFE_ZONE_BG;
+          ctx.fillStyle = this.highContrast
+            ? 'rgba(0, 255, 136, 0.26)'
+            : palette.SAFE_ZONE_BG;
         }
         ctx.fillRect(left, top, boxW, boxH);
 
         ctx.save();
         if (isInactive) {
           ctx.setLineDash([4, 3]);
-          ctx.strokeStyle = isRejecting ? palette.ACCENT_RED : '#64748b';
+          ctx.strokeStyle = isRejecting
+            ? '#ff3366'
+            : this.highContrast
+              ? '#e2e8f0'
+              : '#64748b';
         } else {
           ctx.strokeStyle = isRejecting
-            ? palette.ACCENT_RED
-            : isOccupied
-              ? palette.SAFE_ZONE_ACTIVE
-              : palette.SAFE_ZONE_BORDER;
+            ? '#ff3366'
+            : this.highContrast
+              ? '#00ff88'
+              : isOccupied
+                ? palette.SAFE_ZONE_ACTIVE
+                : palette.SAFE_ZONE_BORDER;
         }
-        ctx.lineWidth = 2;
+        ctx.lineWidth = this.highContrast ? 3 : 2;
         ctx.strokeRect(left + 1, top + 1, boxW - 2, boxH - 2);
+        if (this.highContrast && !isInactive) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(left + 4, top + 4, boxW - 8, boxH - 8);
+        }
         ctx.restore();
 
         // Corner containment brackets
         const bracketColor = isInactive
-          ? '#64748b'
+          ? this.highContrast
+            ? '#f8fafc'
+            : '#64748b'
           : isRejecting
-            ? palette.ACCENT_RED
-            : palette.SAFE_ZONE_ACTIVE;
+            ? '#ff3366'
+            : this.highContrast
+              ? '#ffffff'
+              : palette.SAFE_ZONE_ACTIVE;
         ctx.fillStyle = bracketColor;
-        const bLen = 6;
+        const bLen = this.highContrast ? 8 : 6;
         ctx.fillRect(left, top, bLen, 2);
         ctx.fillRect(left, top, 2, bLen);
         ctx.fillRect(left + boxW - bLen, top, bLen, 2);
@@ -299,14 +347,19 @@
         ctx.fillRect(left + boxW - 2, top + boxH - bLen, 2, bLen);
 
         if (!isOccupied) {
-          ctx.font = 'bold 9px "Courier New", monospace';
+          const zPx = this.scaleFontSize(this.highContrast ? 10 : 9, 12);
+          ctx.font = `bold ${zPx}px "Courier New", monospace`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = isInactive
-            ? '#94a3b8'
+            ? this.highContrast
+              ? '#f8fafc'
+              : '#94a3b8'
             : isRejecting
-              ? '#fecaca'
-              : palette.SAFE_ZONE_ACTIVE;
+              ? '#ffffff'
+              : this.highContrast
+                ? '#ffffff'
+                : palette.SAFE_ZONE_ACTIVE;
 
           let text = 'SAFE';
           if (isInactive) {
@@ -438,24 +491,29 @@
         ctx.fill();
 
         // Bomb body
-        ctx.fillStyle = palette.BOMB_BODY;
+        ctx.fillStyle = this.highContrast ? '#020617' : palette.BOMB_BODY;
         ctx.beginPath();
         ctx.arc(bomb.x, bomb.y, radius, 0, Math.PI * 2);
         ctx.fill();
 
-        let ringColor = palette.BOMB_RING;
+        let ringColor = this.highContrast ? '#ffffff' : palette.BOMB_RING;
         if (bomb.secured) {
-          ringColor = palette.BOMB_SECURED;
+          ringColor = this.highContrast ? '#00ff88' : palette.BOMB_SECURED;
         } else if (!bomb.fuseActive) {
-          ringColor = palette.BOMB_FUSE_INACTIVE;
+          ringColor = this.highContrast ? '#00ffff' : palette.BOMB_FUSE_INACTIVE;
         } else if (isCritical) {
-          ringColor = palette.BOMB_FUSE_URGENT;
+          ringColor = this.highContrast ? '#ff2a55' : palette.BOMB_FUSE_URGENT;
         } else if (isWarning) {
-          ringColor = palette.BOMB_FUSE_WARN;
+          ringColor = this.highContrast ? '#ffff00' : palette.BOMB_FUSE_WARN;
         }
 
+        if (this.highContrast) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 4.5;
+          ctx.stroke();
+        }
         ctx.strokeStyle = ringColor;
-        ctx.lineWidth = isCritical ? 3.5 : 3;
+        ctx.lineWidth = this.highContrast ? 3 : isCritical ? 3.5 : 3;
         ctx.stroke();
 
         // Radial countdown arc
@@ -463,48 +521,57 @@
           const fraction = Math.max(0, Math.min(1, bomb.fuseRemaining / bomb.fuseDuration));
           const startAngle = -Math.PI / 2;
           const endAngle = startAngle + Math.PI * 2 * fraction;
-          ctx.strokeStyle = isCritical
-            ? palette.BOMB_FUSE_URGENT
-            : isWarning
-              ? palette.BOMB_FUSE_WARN
-              : palette.BOMB_FUSE_NORMAL;
-          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = this.highContrast
+            ? isCritical
+              ? '#ff2a55'
+              : '#ffff00'
+            : isCritical
+              ? palette.BOMB_FUSE_URGENT
+              : isWarning
+                ? palette.BOMB_FUSE_WARN
+                : palette.BOMB_FUSE_NORMAL;
+          ctx.lineWidth = this.highContrast ? 3 : 2.5;
           ctx.beginPath();
           ctx.arc(bomb.x, bomb.y, radius + 2.5, startAngle, endAngle);
           ctx.stroke();
         }
 
         // Top fuse cap & spark
-        ctx.fillStyle = '#64748b';
+        ctx.fillStyle = this.highContrast ? '#e2e8f0' : '#64748b';
         ctx.fillRect(bomb.x - 3, bomb.y - radius - 4, 6, 5);
         if (!bomb.secured && bomb.fuseActive) {
           const sparkFlicker = 2.5 + 1.2 * Math.sin(elapsedTime * (isCritical ? 24 : 12));
-          ctx.fillStyle = isCritical
-            ? palette.BOMB_FUSE_URGENT
-            : isWarning
-              ? palette.BOMB_FUSE_WARN
-              : palette.BOMB_FUSE_NORMAL;
+          ctx.fillStyle = this.highContrast
+            ? '#ffff00'
+            : isCritical
+              ? palette.BOMB_FUSE_URGENT
+              : isWarning
+                ? palette.BOMB_FUSE_WARN
+                : palette.BOMB_FUSE_NORMAL;
           ctx.beginPath();
           ctx.arc(bomb.x + 3, bomb.y - radius - 5, sparkFlicker, 0, Math.PI * 2);
           ctx.fill();
         }
 
         // Fuse timer or secured badge
-        ctx.font = 'bold 11px "Courier New", monospace';
+        const bombNumPx = this.scaleFontSize(this.highContrast ? 12 : 11, 14);
+        ctx.font = `bold ${bombNumPx}px "Courier New", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         if (bomb.secured) {
-          ctx.fillStyle = palette.BOMB_SECURED;
+          ctx.fillStyle = this.highContrast ? '#00ff88' : palette.BOMB_SECURED;
           ctx.fillText('OK', bomb.x, bomb.y + 1);
         } else if (!bomb.fuseActive) {
-          ctx.fillStyle = palette.BOMB_FUSE_INACTIVE;
+          ctx.fillStyle = this.highContrast ? '#00ffff' : palette.BOMB_FUSE_INACTIVE;
           ctx.fillText(`${Math.ceil(bomb.fuseRemaining)}`, bomb.x, bomb.y + 1);
         } else {
-          ctx.fillStyle = isCritical
+          ctx.fillStyle = this.highContrast
             ? '#ffffff'
-            : isWarning
-              ? palette.BOMB_FUSE_WARN
-              : palette.BOMB_FUSE_NORMAL;
+            : isCritical
+              ? '#ffffff'
+              : isWarning
+                ? palette.BOMB_FUSE_WARN
+                : palette.BOMB_FUSE_NORMAL;
           ctx.fillText(`${Math.ceil(bomb.fuseRemaining)}`, bomb.x, bomb.y + 1);
         }
 
@@ -697,10 +764,12 @@
           const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 22);
 
           ctx.save();
-          ctx.fillStyle = `rgba(249, 115, 22, ${(0.16 + pulse * 0.2).toFixed(2)})`;
+          ctx.fillStyle = this.highContrast
+            ? 'rgba(255, 145, 0, 0.42)'
+            : `rgba(249, 115, 22, ${(0.16 + pulse * 0.2).toFixed(2)})`;
           ctx.fillRect(tx + 4, ty + 4, tileSize - 8, tileSize - 8);
-          ctx.strokeStyle = palette.HAZARD_TELEGRAPH;
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = this.highContrast ? '#ffffff' : palette.HAZARD_TELEGRAPH;
+          ctx.lineWidth = this.highContrast ? 3 : 2;
           ctx.setLineDash([5, 3]);
           ctx.strokeRect(tx + 4, ty + 4, tileSize - 8, tileSize - 8);
           ctx.restore();
@@ -708,8 +777,8 @@
           // Directional warning triangle on target cell
           const tcx = tx + tileSize / 2;
           const tcy = ty + tileSize / 2;
-          ctx.fillStyle = palette.HAZARD_CORE;
-          ctx.font = 'bold 11px "Courier New", monospace';
+          ctx.fillStyle = this.highContrast ? '#ffff00' : palette.HAZARD_CORE;
+          ctx.font = `bold ${this.scaleFontSize(11, 14)}px "Courier New", monospace`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('!', tcx, tcy);
@@ -726,27 +795,27 @@
         if (!hazard.armed) {
           // Warmup standby state (non-lethal until armed)
           ctx.save();
-          ctx.globalAlpha = 0.7;
-          ctx.fillStyle = '#1e293b';
+          ctx.globalAlpha = this.highContrast ? 0.92 : 0.7;
+          ctx.fillStyle = this.highContrast ? '#020617' : '#1e293b';
           ctx.beginPath();
           ctx.arc(hazard.x, hazard.y, r, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = palette.HAZARD_WARMUP;
-          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = this.highContrast ? '#ffffff' : palette.HAZARD_WARMUP;
+          ctx.lineWidth = this.highContrast ? 3 : 2.5;
           ctx.setLineDash([4, 3]);
           ctx.stroke();
           ctx.restore();
 
-          ctx.font = 'bold 10px "Courier New", monospace';
+          ctx.font = `bold ${this.scaleFontSize(10, 12)}px "Courier New", monospace`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#e2e8f0';
+          ctx.fillStyle = '#ffffff';
           ctx.fillText(`${Math.ceil(hazard.activationRemaining)}`, hazard.x, hazard.y + 1);
           continue;
         }
 
         // Armed hazard body (armored diamond/octagon drone)
-        ctx.fillStyle = palette.HAZARD_BODY;
+        ctx.fillStyle = this.highContrast ? '#ff1744' : palette.HAZARD_BODY;
         ctx.beginPath();
         ctx.moveTo(hazard.x, hazard.y - r);
         ctx.lineTo(hazard.x + r, hazard.y);
@@ -755,28 +824,31 @@
         ctx.closePath();
         ctx.fill();
 
-        ctx.strokeStyle =
-          hazard.phase === 'telegraph' ? palette.HAZARD_TELEGRAPH : palette.HAZARD_RING;
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = this.highContrast
+          ? '#ffffff'
+          : hazard.phase === 'telegraph'
+            ? palette.HAZARD_TELEGRAPH
+            : palette.HAZARD_RING;
+        ctx.lineWidth = this.highContrast ? 3.5 : 2.5;
         ctx.stroke();
 
         // Rotating core beacon
         const angle = elapsedTime * 5;
-        ctx.fillStyle = palette.HAZARD_CORE;
+        ctx.fillStyle = this.highContrast ? '#ffff00' : palette.HAZARD_CORE;
         ctx.beginPath();
         ctx.arc(
           hazard.x + Math.cos(angle) * 3,
           hazard.y + Math.sin(angle) * 3,
-          4,
+          this.highContrast ? 4.8 : 4,
           0,
           Math.PI * 2
         );
         ctx.fill();
 
-        ctx.font = 'bold 8px "Courier New", monospace';
+        ctx.font = `bold ${this.scaleFontSize(8, 10)}px "Courier New", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#fecaca';
+        ctx.fillStyle = this.highContrast ? '#ffffff' : '#fecaca';
         ctx.fillText(hazard.id, hazard.x, hazard.y + r + 7);
       }
     }
@@ -880,28 +952,30 @@
 
       ctx.textBaseline = 'top';
       ctx.textAlign = 'left';
-      ctx.font = 'bold 11px "Courier New", monospace';
-      ctx.fillStyle = palette.HUD_LABEL;
+      ctx.font = `bold ${this.scaleFontSize(11, 13)}px "Courier New", monospace`;
+      ctx.fillStyle = this.highContrast ? '#f8fafc' : palette.HUD_LABEL;
       ctx.fillText('SCORE', 20, 8);
 
+      const scorePx = this.scaleFontSize(23, 27);
       ctx.save();
       if (isPulsing) {
         const pulseRatio = Math.min(1, state.scorePulseRemaining / 0.45);
         const scale = 1 + pulseRatio * 0.1;
         ctx.translate(20, 22);
         ctx.scale(scale, scale);
-        ctx.font = 'bold 23px "Courier New", monospace';
+        ctx.font = `bold ${scorePx}px "Courier New", monospace`;
         ctx.fillStyle = '#fef08a';
         ctx.fillText(formatScore(shownScore), 0, 0);
       } else {
-        ctx.font = 'bold 23px "Courier New", monospace';
+        ctx.font = `bold ${scorePx}px "Courier New", monospace`;
         ctx.fillStyle = palette.HUD_SCORE;
         ctx.fillText(formatScore(shownScore), 20, 22);
       }
       ctx.restore();
 
+      const deltaPx = this.scaleFontSize(10, 12);
       if (state.comboCount >= 2) {
-        ctx.font = 'bold 10px "Courier New", monospace';
+        ctx.font = `bold ${deltaPx}px "Courier New", monospace`;
         ctx.fillStyle = palette.ACCENT_AMBER;
         ctx.fillText(`COMBO x${state.comboCount}`, 20, 47);
       } else if (state.lastScoreDelta) {
@@ -909,7 +983,7 @@
         const alpha = Math.max(0, 1 - delta.elapsed / delta.duration);
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.font = 'bold 10px "Courier New", monospace';
+        ctx.font = `bold ${deltaPx}px "Courier New", monospace`;
         ctx.fillStyle = palette.ACCENT_GREEN;
         ctx.fillText(`+${delta.amount} ${delta.label}`.trim(), 20, 47);
         ctx.restore();
@@ -922,19 +996,20 @@
       const pushesLeft = Math.max(0, state.limits.maxPushes - state.pushesUsed);
       const progressRatio = totalBombs > 0 ? Math.min(1, securedBombs / totalBombs) : 0;
 
-      ctx.font = 'bold 11px "Courier New", monospace';
+      const statPx = this.scaleFontSize(11, 13);
+      ctx.font = `bold ${statPx}px "Courier New", monospace`;
       ctx.fillStyle =
         securedBombs === totalBombs ? palette.ACCENT_GREEN : palette.HUD_VALUE;
       ctx.fillText(
         `SECURED ${securedBombs}/${totalBombs}`,
         128,
-        10
+        9
       );
 
       // Compact HUD progress bar
-      const hudBarX = 212;
+      const hudBarX = 222;
       const hudBarY = 12;
-      const hudBarW = 54;
+      const hudBarW = 50;
       const hudBarH = 7;
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(hudBarX, hudBarY, hudBarW, hudBarH);
@@ -951,7 +1026,7 @@
       ctx.fillText(
         `MOVES   ${movesLeft}/${state.limits.maxMoves}`,
         128,
-        27
+        26
       );
 
       ctx.fillStyle =
@@ -959,7 +1034,9 @@
           ? palette.HUD_TIME_CRITICAL
           : pushesLeft <= Math.ceil(state.limits.maxPushes * 0.25)
             ? palette.HUD_TIME_WARN
-            : palette.HUD_LABEL;
+            : this.highContrast
+              ? '#e2e8f0'
+              : palette.HUD_LABEL;
       ctx.fillText(
         `PUSHES  ${pushesLeft}/${state.limits.maxPushes}`,
         128,
@@ -969,15 +1046,19 @@
       // Center: Level Title, All Bomb Countdowns & Controls Hint
       const centerX = LOGICAL_WIDTH / 2 + 64;
       ctx.textAlign = 'center';
-      ctx.font = 'bold 15px "Courier New", monospace';
+      ctx.font = `bold ${this.scaleFontSize(14, 17)}px "Courier New", monospace`;
       ctx.fillStyle = palette.HUD_VALUE;
       const statusPrefix = state.isPaused() ? '[PAUSED] ' : '';
       const multTag =
         level.scoring && level.scoring.levelMultiplier > 1
           ? ` • x${level.scoring.levelMultiplier}`
           : '';
+      const diffTag =
+        state.difficultyId && state.difficultyId !== 'standard'
+          ? ` • ${state.difficultyId.toUpperCase()}`
+          : '';
       ctx.fillText(
-        `${statusPrefix}${level.code} // ${level.name.toUpperCase()} [${level.difficulty}${multTag}]`,
+        `${statusPrefix}${level.code} // ${level.name.toUpperCase()} [${level.difficulty}${multTag}${diffTag}]`,
         centerX,
         7
       );
@@ -1035,18 +1116,24 @@
       }
 
       ctx.textBaseline = 'top';
-      ctx.font = '10px "Courier New", monospace';
-      ctx.fillStyle = palette.HUD_LABEL;
+      ctx.font = `${this.scaleFontSize(10, 12)}px "Courier New", monospace`;
+      ctx.fillStyle = this.highContrast ? '#e2e8f0' : palette.HUD_LABEL;
+      const fmt = BombSweep.formatKeyCode || ((c) => c);
+      const ctrl = this.controls || this.config.CONTROLS;
+      const moveHint = `${fmt(ctrl.UP[0])}${fmt(ctrl.LEFT[0])}${fmt(ctrl.DOWN[0])}${fmt(ctrl.RIGHT[0])}`;
+      const pauseHint = fmt(ctrl.PAUSE[0]);
+      const restartHint = fmt(ctrl.RESTART[0]);
+      const backHint = fmt(ctrl.BACK[0]);
       ctx.fillText(
-        '[WASD/ARROWS] MOVE • [P/SPACE] PAUSE • [R] RESTART • [ESC] TITLE',
+        `[${moveHint}] MOVE • [${pauseHint}] PAUSE • [${restartHint}] RESTART • [${backHint}] TITLE`,
         centerX,
         46
       );
 
       // Right: TIMER
       ctx.textAlign = 'right';
-      ctx.font = 'bold 11px "Courier New", monospace';
-      ctx.fillStyle = palette.HUD_LABEL;
+      ctx.font = `bold ${this.scaleFontSize(11, 13)}px "Courier New", monospace`;
+      ctx.fillStyle = this.highContrast ? '#f8fafc' : palette.HUD_LABEL;
       ctx.fillText('TIME', LOGICAL_WIDTH - 20, 10);
 
       let timeColor = palette.HUD_TIME_NORMAL;
@@ -1056,7 +1143,7 @@
         timeColor = palette.HUD_TIME_WARN;
       }
 
-      ctx.font = 'bold 24px "Courier New", monospace';
+      ctx.font = `bold ${this.scaleFontSize(24, 28)}px "Courier New", monospace`;
       ctx.fillStyle = timeColor;
       ctx.fillText(formatTime(state.timeRemaining), LOGICAL_WIDTH - 20, 24);
     }
@@ -1096,17 +1183,17 @@
 
         ctx.textBaseline = 'top';
         ctx.textAlign = 'left';
-        ctx.font = 'bold 12px "Courier New", monospace';
+        ctx.font = `bold ${this.scaleFontSize(12, 14)}px "Courier New", monospace`;
         ctx.fillStyle = isComplete ? palette.ACCENT_GREEN : palette.ACCENT_CYAN;
         ctx.fillText(level.objective.title, panelX + 14, topY + 10);
 
-        ctx.font = '13px "Segoe UI", system-ui, sans-serif';
+        ctx.font = `${this.scaleFontSize(13, 15)}px "Segoe UI", system-ui, sans-serif`;
         ctx.fillStyle = palette.HUD_VALUE;
         ctx.fillText(level.objective.text, panelX + 14, topY + 30);
 
         // Objective progress badge & bar on right
         ctx.textAlign = 'right';
-        ctx.font = 'bold 12px "Courier New", monospace';
+        ctx.font = `bold ${this.scaleFontSize(12, 14)}px "Courier New", monospace`;
         ctx.fillStyle = isComplete ? palette.ACCENT_GREEN : palette.ACCENT_AMBER;
         ctx.fillText(
           isComplete ? `PROGRESS: ${secured}/${total} SECURED!` : `PROGRESS: ${secured}/${total} SECURED`,
@@ -1127,7 +1214,7 @@
         const pct = Math.round(progressRatio * 100);
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'center';
-        ctx.font = 'bold 11px "Courier New", monospace';
+        ctx.font = `bold ${this.scaleFontSize(11, 13)}px "Courier New", monospace`;
         ctx.fillStyle = isComplete ? palette.ACCENT_GREEN : palette.ACCENT_CYAN;
         ctx.fillText(
           `${level.objective.title}: ${level.objective.text}  [${secured}/${total} • ${pct}%]`,
@@ -1149,18 +1236,18 @@
 
         ctx.textBaseline = 'top';
         ctx.textAlign = 'left';
-        ctx.font = 'bold 12px "Courier New", monospace';
+        ctx.font = `bold ${this.scaleFontSize(12, 14)}px "Courier New", monospace`;
         ctx.fillStyle = palette.ACCENT_AMBER;
         ctx.fillText('INSTRUCTIONS & CONTROLS', panelX + 14, botY + 10);
 
-        ctx.font = '12px "Segoe UI", system-ui, sans-serif';
+        ctx.font = `${this.scaleFontSize(12, 14)}px "Segoe UI", system-ui, sans-serif`;
         ctx.fillStyle = '#cbd5e1';
         ctx.fillText(level.instructions, panelX + 14, botY + 29);
 
         if (level.efficiencyBonus) {
           const b = level.efficiencyBonus;
           ctx.textAlign = 'right';
-          ctx.font = 'bold 11px "Courier New", monospace';
+          ctx.font = `bold ${this.scaleFontSize(11, 13)}px "Courier New", monospace`;
           ctx.fillStyle = palette.ACCENT_GREEN;
           ctx.fillText(
             `BONUS +${b.bonusPoints}: <=${b.maxMovesForBonus} MOVES & <=${b.maxPushesForBonus} PUSHES`,
@@ -1171,7 +1258,7 @@
       } else if (bottomMargin >= 20 && level.instructions) {
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'center';
-        ctx.font = '11px "Courier New", monospace';
+        ctx.font = `${this.scaleFontSize(11, 13)}px "Courier New", monospace`;
         ctx.fillStyle = '#cbd5e1';
         ctx.fillText(level.instructions, LOGICAL_WIDTH / 2, arenaBottom + bottomMargin / 2);
       }

@@ -16,8 +16,38 @@
       this.rafId = null;
       this.isRunning = false;
       this.lastTimestamp = 0;
+      this.settingsReturnMode = BombSweep.GAME_MODES.TITLE;
 
       this.tick = this.tick.bind(this);
+    }
+
+    applySettings(settings) {
+      if (!settings) {
+        return;
+      }
+      if (this.input && typeof this.input.setControls === 'function' && settings.controls) {
+        this.input.setControls(settings.controls);
+      }
+      if (this.state && typeof this.state.applyDifficultyProfile === 'function' && settings.difficulty) {
+        this.state.applyDifficultyProfile(settings.difficulty);
+      }
+      if (this.renderer) {
+        if (typeof this.renderer.setReducedMotion === 'function') {
+          this.renderer.setReducedMotion(Boolean(settings.reducedMotion));
+        }
+        if (typeof this.renderer.setHighContrast === 'function') {
+          this.renderer.setHighContrast(Boolean(settings.highContrast));
+        }
+        if (typeof this.renderer.setTextScale === 'function') {
+          const scales = this.config.TEXT_SCALES || {};
+          const scaleEntry = scales[settings.textScale] || scales.normal || { hudScale: 1 };
+          this.renderer.setTextScale(scaleEntry.hudScale || 1);
+        }
+        if (typeof this.renderer.setControls === 'function' && settings.controls) {
+          this.renderer.setControls(settings.controls);
+        }
+      }
+      this.render();
     }
 
     emitSound(eventName, payload) {
@@ -120,9 +150,31 @@
       this.state.setMode(BombSweep.GAME_MODES.ACHIEVEMENTS);
     }
 
-    openSettings() {
+    openSettings(returnMode) {
+      const MODES = BombSweep.GAME_MODES;
+      if (returnMode) {
+        this.settingsReturnMode = returnMode;
+      } else if (this.state.isPaused() || this.state.isPlaying()) {
+        this.settingsReturnMode = MODES.PAUSED;
+        if (this.audio && typeof this.audio.stopMusic === 'function') {
+          this.audio.stopMusic();
+        }
+      } else {
+        this.settingsReturnMode = MODES.TITLE;
+      }
       this.input.clear();
-      this.state.setMode(BombSweep.GAME_MODES.SETTINGS);
+      this.state.setMode(MODES.SETTINGS);
+    }
+
+    closeSettings() {
+      this.input.clear();
+      const target = this.settingsReturnMode || BombSweep.GAME_MODES.TITLE;
+      this.settingsReturnMode = BombSweep.GAME_MODES.TITLE;
+      if (target === BombSweep.GAME_MODES.PAUSED) {
+        this.state.setMode(BombSweep.GAME_MODES.PAUSED);
+      } else {
+        this.returnToTitle();
+      }
     }
 
     nextLevel() {
@@ -162,9 +214,14 @@
     }
 
     returnToTitle() {
+      if (this.state.isSettings() && this.settingsReturnMode === BombSweep.GAME_MODES.PAUSED) {
+        this.closeSettings();
+        return;
+      }
       if (this.state.isTitle()) {
         return;
       }
+      this.settingsReturnMode = BombSweep.GAME_MODES.TITLE;
       this.input.clear();
       if (this.audio && typeof this.audio.stopMusic === 'function') {
         this.audio.stopMusic();

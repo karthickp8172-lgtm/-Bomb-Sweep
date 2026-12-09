@@ -53,6 +53,60 @@
       SCORE_DELTA_DURATION: 1.25,
     }),
 
+    DIFFICULTY_PROFILES: Object.freeze({
+      relaxed: Object.freeze({
+        id: 'relaxed',
+        label: 'RELAXED',
+        fuseMultiplier: 1.35,
+        minFuseSeconds: 15,
+        hazardIntervalMultiplier: 1.35,
+        hazardPenaltyMultiplier: 0.65,
+        hazardWarmupBonusSeconds: 1.5,
+        description: '+35% fuse timers & slower patrol drones',
+      }),
+      standard: Object.freeze({
+        id: 'standard',
+        label: 'STANDARD',
+        fuseMultiplier: 1.0,
+        minFuseSeconds: 10,
+        hazardIntervalMultiplier: 1.0,
+        hazardPenaltyMultiplier: 1.0,
+        hazardWarmupBonusSeconds: 0,
+        description: 'Balanced arcade fuse & hazard pacing',
+      }),
+      intense: Object.freeze({
+        id: 'intense',
+        label: 'INTENSE',
+        fuseMultiplier: 0.85,
+        minFuseSeconds: 12,
+        hazardIntervalMultiplier: 0.82,
+        hazardPenaltyMultiplier: 1.25,
+        hazardWarmupBonusSeconds: -0.5,
+        description: '-15% fuse timers & faster patrol drones',
+      }),
+    }),
+
+    TEXT_SCALES: Object.freeze({
+      normal: Object.freeze({
+        id: 'normal',
+        label: '100%',
+        hudScale: 1.0,
+        uiScale: 1.0,
+      }),
+      large: Object.freeze({
+        id: 'large',
+        label: '115%',
+        hudScale: 1.14,
+        uiScale: 1.1,
+      }),
+      xlarge: Object.freeze({
+        id: 'xlarge',
+        label: '130%',
+        hudScale: 1.25,
+        uiScale: 1.2,
+      }),
+    }),
+
     PLAYER: Object.freeze({
       SIZE: 32,
       SPEED: 220, // legacy/fallback speed reference
@@ -184,5 +238,15 @@
       BACK: Object.freeze(['Escape']),
       START: Object.freeze(['Enter', 'Space']),
     }),
+
+    CONTROL_ACTIONS: Object.freeze([
+      Object.freeze({ action: 'UP', label: 'Move Up' }),
+      Object.freeze({ action: 'DOWN', label: 'Move Down' }),
+      Object.freeze({ action: 'LEFT', label: 'Move Left' }),
+      Object.freeze({ action: 'RIGHT', label: 'Move Right' }),
+      Object.freeze({ action: 'PAUSE', label: 'Pause / Resume' }),
+      Object.freeze({ action: 'RESTART', label: 'Restart Level' }),
+      Object.freeze({ action: 'BACK', label: 'Back / Menu' }),
+    ]),
   });
 })(window);

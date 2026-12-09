@@ -51,9 +51,9 @@
     return true;
   }
 
-  function createHazardState(hazardConfig, arena, config) {
+  function createHazardState(hazardConfig, arena, config, difficultyProfile = null) {
     const pos = getTileCenter(arena, hazardConfig.col, hazardConfig.row);
-    const stepInterval =
+    const baseStepInterval =
       typeof hazardConfig.stepIntervalSeconds === 'number'
         ? hazardConfig.stepIntervalSeconds
         : config.HAZARD.DEFAULT_STEP_INTERVAL;
@@ -61,7 +61,7 @@
       typeof hazardConfig.stepDurationSeconds === 'number'
         ? hazardConfig.stepDurationSeconds
         : config.HAZARD.DEFAULT_STEP_DURATION;
-    const activationDelay =
+    const baseActivationDelay =
       typeof hazardConfig.activationDelaySeconds === 'number'
         ? hazardConfig.activationDelaySeconds
         : config.HAZARD.DEFAULT_ACTIVATION_DELAY;
@@ -69,6 +69,30 @@
       typeof hazardConfig.telegraphDurationSeconds === 'number'
         ? hazardConfig.telegraphDurationSeconds
         : config.HAZARD.DEFAULT_TELEGRAPH_DURATION;
+    const baseBombFusePenalty =
+      typeof hazardConfig.bombFusePenaltySeconds === 'number'
+        ? hazardConfig.bombFusePenaltySeconds
+        : config.HAZARD.DEFAULT_BOMB_FUSE_PENALTY;
+
+    const intervalMult = difficultyProfile
+      ? difficultyProfile.hazardIntervalMultiplier || 1
+      : 1;
+    const penaltyMult = difficultyProfile
+      ? difficultyProfile.hazardPenaltyMultiplier || 1
+      : 1;
+    const warmupBonus = difficultyProfile
+      ? difficultyProfile.hazardWarmupBonusSeconds || 0
+      : 0;
+
+    const stepInterval = Math.max(
+      0.45,
+      Math.round(baseStepInterval * intervalMult * 100) / 100
+    );
+    const activationDelay = Math.max(0.5, baseActivationDelay + warmupBonus);
+    const bombFusePenaltySeconds = Math.max(
+      1,
+      Math.round(baseBombFusePenalty * penaltyMult * 10) / 10
+    );
 
     const dir = hazardConfig.direction || { dx: 0, dy: 1 };
     const armed = activationDelay <= 0;
@@ -93,15 +117,15 @@
         : [],
       waypointIndex: 0,
       waypointStep: 1,
+      baseStepIntervalSeconds: baseStepInterval,
+      baseActivationDelaySeconds: baseActivationDelay,
+      baseBombFusePenaltySeconds: baseBombFusePenalty,
       stepIntervalSeconds: stepInterval,
       stepDurationSeconds: stepDuration,
       activationDelaySeconds: activationDelay,
       activationRemaining: activationDelay,
       telegraphDurationSeconds: Math.min(telegraphDuration, stepInterval * 0.6),
-      bombFusePenaltySeconds:
-        typeof hazardConfig.bombFusePenaltySeconds === 'number'
-          ? hazardConfig.bombFusePenaltySeconds
-          : config.HAZARD.DEFAULT_BOMB_FUSE_PENALTY,
+      bombFusePenaltySeconds,
       minFuseAfterShockSeconds:
         typeof hazardConfig.minFuseAfterShockSeconds === 'number'
           ? hazardConfig.minFuseAfterShockSeconds

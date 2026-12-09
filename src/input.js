@@ -18,6 +18,7 @@
       this.heldDirections = [];
       this.bufferedDirection = null;
       this.isAttached = false;
+      this.capturePaused = false;
 
       this.preventDefaultCodes = new Set([
         'ArrowUp',
@@ -30,6 +31,31 @@
       this.handleKeyDown = this.handleKeyDown.bind(this);
       this.handleKeyUp = this.handleKeyUp.bind(this);
       this.handleWindowBlur = this.handleWindowBlur.bind(this);
+    }
+
+    setControls(controls) {
+      if (!controls || typeof controls !== 'object') {
+        return;
+      }
+      this.controls = controls;
+      this.preventDefaultCodes = new Set(['Space']);
+      const dirKeys = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'PAUSE'];
+      for (let i = 0; i < dirKeys.length; i += 1) {
+        const codes = controls[dirKeys[i]] || [];
+        for (let j = 0; j < codes.length; j += 1) {
+          if (codes[j] === 'Space' || String(codes[j]).startsWith('Arrow')) {
+            this.preventDefaultCodes.add(codes[j]);
+          }
+        }
+      }
+      this.clear();
+    }
+
+    setCapturePaused(paused) {
+      this.capturePaused = Boolean(paused);
+      if (this.capturePaused) {
+        this.clear();
+      }
     }
 
     attach() {
@@ -70,6 +96,9 @@
     }
 
     handleKeyDown(event) {
+      if (this.capturePaused) {
+        return;
+      }
       const { code } = event;
 
       if (this.preventDefaultCodes.has(code)) {

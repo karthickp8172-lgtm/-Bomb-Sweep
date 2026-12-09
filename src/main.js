@@ -47,8 +47,24 @@
     const sfxVolumeValue = document.getElementById('sfx-volume-value');
     const muteToggle = document.getElementById('mute-toggle');
     const reducedMotionToggle = document.getElementById('reduced-motion-toggle');
+    const highContrastToggle = document.getElementById('high-contrast-toggle');
+    const difficultyGroup = document.getElementById('difficulty-group');
+    const difficultyDesc = document.getElementById('difficulty-desc');
+    const textScaleGroup = document.getElementById('text-scale-group');
+    const controlsBindingsGrid = document.getElementById('controls-bindings-grid');
+    const controlsValidationMsg = document.getElementById('controls-validation-msg');
+    const restoreDefaultsButton = document.getElementById('restore-defaults-btn');
+    const settingsResetConfirm = document.getElementById('settings-reset-confirm');
+    const confirmRestoreDefaultsBtn = document.getElementById('confirm-restore-defaults-btn');
+    const cancelRestoreDefaultsBtn = document.getElementById('cancel-restore-defaults-btn');
     const testSfxButton = document.getElementById('test-sfx-btn');
     const settingsBackButton = document.getElementById('settings-back-btn');
+
+    const pauseMenuScreen = document.getElementById('pause-menu-screen');
+    const pauseResumeButton = document.getElementById('pause-resume-btn');
+    const pauseSettingsButton = document.getElementById('pause-settings-btn');
+    const pauseRestartButton = document.getElementById('pause-restart-btn');
+    const pauseTitleButton = document.getElementById('pause-title-btn');
 
     const levelTransition = document.getElementById('level-transition');
     const transitionTitle = document.getElementById('transition-title');
@@ -110,6 +126,7 @@
     let game = null;
     let transitionTimerId = null;
     let resetArmed = false;
+    let listeningAction = null;
 
     const input = new BombSweep.InputHandler(config, {
       onTogglePause: () => {
@@ -156,6 +173,101 @@
       }
       if (victoryActions) {
         victoryActions.classList.remove('is-hidden');
+      }
+    }
+
+    function disarmRestoreDefaultsConfirmation() {
+      if (settingsResetConfirm) {
+        settingsResetConfirm.classList.add('is-hidden');
+      }
+    }
+
+    function setControlsValidation(text, kind = '') {
+      if (!controlsValidationMsg) {
+        return;
+      }
+      controlsValidationMsg.textContent = text || '';
+      controlsValidationMsg.classList.remove('is-error', 'is-ok');
+      if (kind === 'error') {
+        controlsValidationMsg.classList.add('is-error');
+      } else if (kind === 'ok') {
+        controlsValidationMsg.classList.add('is-ok');
+      }
+    }
+
+    function cancelControlCapture() {
+      if (listeningAction !== null) {
+        listeningAction = null;
+        input.setCapturePaused(false);
+        if (audio) {
+          renderControlsEditor(audio.getSettings());
+        }
+      }
+    }
+
+    function renderControlsEditor(settings) {
+      if (!controlsBindingsGrid) {
+        return;
+      }
+      const controls = (settings && settings.controls) || config.CONTROLS;
+      const actions = config.CONTROL_ACTIONS || [];
+      const fmt = BombSweep.formatKeyCode || ((c) => c);
+      controlsBindingsGrid.innerHTML = '';
+
+      for (let i = 0; i < actions.length; i += 1) {
+        const entry = actions[i];
+        const codes = controls[entry.action] || [];
+        const isListening = listeningAction === entry.action;
+
+        const row = document.createElement('div');
+        row.className = 'control-bind-row';
+        row.setAttribute('role', 'listitem');
+
+        const label = document.createElement('span');
+        label.className = 'control-bind-label';
+        label.textContent = entry.label;
+
+        const keysWrap = document.createElement('div');
+        keysWrap.className = 'control-bind-keys';
+
+        const bindBtn = document.createElement('button');
+        bindBtn.type = 'button';
+        bindBtn.className = 'bind-btn';
+        bindBtn.dataset.controlAction = entry.action;
+        if (isListening) {
+          bindBtn.classList.add('is-listening');
+          bindBtn.textContent = 'Press key...';
+        } else {
+          bindBtn.textContent = fmt(codes[0]);
+        }
+
+        bindBtn.addEventListener('click', () => {
+          if (!audio) {
+            return;
+          }
+          if (listeningAction === entry.action) {
+            cancelControlCapture();
+            setControlsValidation('Key rebinding canceled.');
+            return;
+          }
+          listeningAction = entry.action;
+          input.setCapturePaused(true);
+          setControlsValidation(`Press a new key for ${entry.label}...`);
+          renderControlsEditor(audio.getSettings());
+        });
+
+        keysWrap.appendChild(bindBtn);
+
+        if (codes.length > 1) {
+          const secSpan = document.createElement('span');
+          secSpan.className = 'bind-secondary';
+          secSpan.textContent = `+${fmt(codes[1])}`;
+          keysWrap.appendChild(secSpan);
+        }
+
+        row.appendChild(label);
+        row.appendChild(keysWrap);
+        controlsBindingsGrid.appendChild(row);
       }
     }
 
@@ -594,9 +706,50 @@
         reducedMotionToggle.classList.toggle('is-active', settings.reducedMotion);
         reducedMotionToggle.setAttribute('aria-pressed', String(settings.reducedMotion));
       }
-      renderer.setReducedMotion(settings.reducedMotion);
+      if (highContrastToggle) {
+        const hc = Boolean(settings.highContrast);
+        highContrastToggle.textContent = hc ? 'ON' : 'OFF';
+        highContrastToggle.classList.toggle('is-active', hc);
+        highContrastToggle.setAttribute('aria-pressed', String(hc));
+      }
+      if (difficultyGroup) {
+        const diffBtns = difficultyGroup.querySelectorAll('[data-difficulty]');
+        for (let i = 0; i < diffBtns.length; i += 1) {
+          diffBtns[i].classList.toggle(
+            'is-active',
+            diffBtns[i].dataset.difficulty === settings.difficulty
+          );
+        }
+      }
+      if (difficultyDesc) {
+        const profiles = config.DIFFICULTY_PROFILES || {};
+        const activeProfile = profiles[settings.difficulty] || profiles.standard;
+        if (activeProfile) {
+          difficultyDesc.textContent = activeProfile.description;
+        }
+      }
+      if (textScaleGroup) {
+        const scaleBtns = textScaleGroup.querySelectorAll('[data-text-scale]');
+        for (let i = 0; i < scaleBtns.length; i += 1) {
+          scaleBtns[i].classList.toggle(
+            'is-active',
+            scaleBtns[i].dataset.textScale === settings.textScale
+          );
+        }
+      }
+
+      renderControlsEditor(settings);
+
       if (document.body) {
-        document.body.classList.toggle('reduced-motion', settings.reducedMotion);
+        document.body.classList.toggle('reduced-motion', Boolean(settings.reducedMotion));
+        document.body.classList.toggle('high-contrast', Boolean(settings.highContrast));
+        document.body.setAttribute('data-text-scale', settings.textScale || 'normal');
+      }
+
+      if (game && typeof game.applySettings === 'function') {
+        game.applySettings(settings);
+      } else {
+        renderer.setReducedMotion(Boolean(settings.reducedMotion));
       }
     }
 
@@ -722,6 +875,9 @@
       if (settingsScreen) {
         settingsScreen.classList.toggle('is-hidden', mode !== MODES.SETTINGS);
       }
+      if (pauseMenuScreen) {
+        pauseMenuScreen.classList.toggle('is-hidden', mode !== MODES.PAUSED);
+      }
       levelResultScreen.classList.toggle(
         'is-hidden',
         mode !== MODES.LEVEL_COMPLETE &&
@@ -741,6 +897,16 @@
       }
       if (mode !== MODES.FINAL_VICTORY) {
         disarmNewGameConfirmation();
+      }
+      if (mode !== MODES.SETTINGS) {
+        disarmRestoreDefaultsConfirmation();
+        cancelControlCapture();
+      }
+      if (mode === MODES.SETTINGS && settingsBackButton) {
+        settingsBackButton.textContent =
+          game && game.settingsReturnMode === MODES.PAUSED
+            ? 'Return to Pause'
+            : 'Return to Menu';
       }
 
       if (mode === MODES.TITLE) {
@@ -808,15 +974,124 @@
 
     if (settingsButton) {
       settingsButton.addEventListener('click', () => {
-        game.openSettings();
+        game.openSettings(BombSweep.GAME_MODES.TITLE);
+      });
+    }
+
+    if (pauseResumeButton) {
+      pauseResumeButton.addEventListener('click', () => {
+        if (audio) {
+          audio.unlock();
+        }
+        game.togglePause();
+      });
+    }
+
+    if (pauseSettingsButton) {
+      pauseSettingsButton.addEventListener('click', () => {
+        game.openSettings(BombSweep.GAME_MODES.PAUSED);
+      });
+    }
+
+    if (pauseRestartButton) {
+      pauseRestartButton.addEventListener('click', () => {
+        if (audio) {
+          audio.unlock();
+        }
+        game.restartLevel();
+      });
+    }
+
+    if (pauseTitleButton) {
+      pauseTitleButton.addEventListener('click', () => {
+        game.returnToTitle();
       });
     }
 
     if (settingsBackButton) {
       settingsBackButton.addEventListener('click', () => {
-        game.returnToTitle();
+        game.closeSettings();
       });
     }
+
+    if (difficultyGroup && audio) {
+      const diffBtns = difficultyGroup.querySelectorAll('[data-difficulty]');
+      for (let i = 0; i < diffBtns.length; i += 1) {
+        diffBtns[i].addEventListener('click', (event) => {
+          const nextDiff = event.currentTarget.dataset.difficulty;
+          audio.setDifficulty(nextDiff);
+        });
+      }
+    }
+
+    if (highContrastToggle && audio) {
+      highContrastToggle.addEventListener('click', () => {
+        audio.setHighContrast(!audio.getSettings().highContrast);
+      });
+    }
+
+    if (textScaleGroup && audio) {
+      const scaleBtns = textScaleGroup.querySelectorAll('[data-text-scale]');
+      for (let i = 0; i < scaleBtns.length; i += 1) {
+        scaleBtns[i].addEventListener('click', (event) => {
+          const nextScale = event.currentTarget.dataset.textScale;
+          audio.setTextScale(nextScale);
+        });
+      }
+    }
+
+    if (restoreDefaultsButton && audio) {
+      restoreDefaultsButton.addEventListener('click', () => {
+        cancelControlCapture();
+        if (settingsResetConfirm) {
+          settingsResetConfirm.classList.remove('is-hidden');
+        }
+      });
+    }
+
+    if (cancelRestoreDefaultsBtn) {
+      cancelRestoreDefaultsBtn.addEventListener('click', () => {
+        disarmRestoreDefaultsConfirmation();
+      });
+    }
+
+    if (confirmRestoreDefaultsBtn && audio) {
+      confirmRestoreDefaultsBtn.addEventListener('click', () => {
+        disarmRestoreDefaultsConfirmation();
+        audio.restoreDefaults();
+        setControlsValidation('All settings restored to factory defaults.', 'ok');
+      });
+    }
+
+    const handleControlCaptureKeyDown = (event) => {
+      if (!listeningAction || !audio) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (event.code === 'Escape' && listeningAction !== 'BACK') {
+        cancelControlCapture();
+        setControlsValidation('Key rebinding canceled.');
+        return;
+      }
+
+      const targetAction = listeningAction;
+      const result = audio.rebindControl(targetAction, event.code, 0);
+      if (!result.ok) {
+        setControlsValidation(result.message, 'error');
+        audio.play('limit_blocked');
+        return;
+      }
+
+      listeningAction = null;
+      input.setCapturePaused(false);
+      const fmt = BombSweep.formatKeyCode || ((c) => c);
+      setControlsValidation(`Bound ${targetAction} to "${fmt(event.code)}".`, 'ok');
+      audio.play('switch_toggle');
+      renderControlsEditor(audio.getSettings());
+    };
+    window.addEventListener('keydown', handleControlCaptureKeyDown, true);
 
     if (musicVolumeSlider && audio) {
       musicVolumeSlider.addEventListener('input', (event) => {
@@ -974,14 +1249,23 @@
     window.addEventListener('resize', handleResize);
     window.addEventListener('beforeunload', () => {
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('keydown', handleControlCaptureKeyDown, true);
       if (transitionTimerId !== null) {
         global.clearTimeout(transitionTimerId);
       }
       game.destroy();
     });
 
+    // Apply persisted gameplay & accessibility settings before initializing arena
+    if (audio) {
+      game.applySettings(audio.getSettings());
+    }
+
     // Load initial selected level so arena preview and state are ready
     state.loadLevel(progress.getSelectedLevelId());
+    if (audio) {
+      game.applySettings(audio.getSettings());
+    }
     game.init();
     syncScreens(state.mode);
 
