@@ -439,8 +439,8 @@
       },
       efficiencyBonus: {
         label: 'MAZE MASTER BONUS',
-        maxMovesForBonus: 82,
-        maxPushesForBonus: 34,
+        maxMovesForBonus: 96,
+        maxPushesForBonus: 36,
         bonusPoints: 500,
       },
     }),

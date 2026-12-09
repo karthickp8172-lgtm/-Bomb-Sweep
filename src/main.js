@@ -25,6 +25,12 @@
 
     const titleScreen = document.getElementById('title-screen');
     const selectedLevelLabel = document.getElementById('selected-level-label');
+    const titleKeysMove = document.getElementById('title-keys-move');
+    const titleKeysMoveAltWrap = document.getElementById('title-keys-move-alt-wrap');
+    const titleKeysMoveAlt = document.getElementById('title-keys-move-alt');
+    const titleKeysPause = document.getElementById('title-keys-pause');
+    const titleKeysRestart = document.getElementById('title-keys-restart');
+    const titleKeysBack = document.getElementById('title-keys-back');
     const startButton = document.getElementById('start-btn');
     const levelSelectButton = document.getElementById('level-select-btn');
     const achievementsButton = document.getElementById('achievements-btn');
@@ -717,6 +723,7 @@
       }
 
       renderControlsEditor(settings);
+      updateTitleControlsCard(settings.controls);
 
       if (document.body) {
         document.body.classList.toggle('reduced-motion', Boolean(settings.reducedMotion));
@@ -729,6 +736,45 @@
       } else {
         renderer.setReducedMotion(Boolean(settings.reducedMotion));
       }
+    }
+
+    function updateTitleControlsCard(controlsMap) {
+      const ctrl = controlsMap || config.CONTROLS;
+      const fmt = BombSweep.formatKeyCode || ((c) => c);
+      const renderKbdList = (el, codes, joiner = '') => {
+        if (!el) {
+          return;
+        }
+        el.innerHTML = codes
+          .map((c) => `<kbd>${fmt(c)}</kbd>`)
+          .join(joiner);
+      };
+
+      renderKbdList(titleKeysMove, [
+        ctrl.UP[0],
+        ctrl.LEFT[0],
+        ctrl.DOWN[0],
+        ctrl.RIGHT[0],
+      ]);
+      const hasAlts =
+        ctrl.UP[1] || ctrl.LEFT[1] || ctrl.DOWN[1] || ctrl.RIGHT[1];
+      if (titleKeysMoveAltWrap) {
+        titleKeysMoveAltWrap.classList.toggle('is-hidden', !hasAlts);
+      }
+      if (hasAlts) {
+        renderKbdList(
+          titleKeysMoveAlt,
+          [
+            ctrl.UP[1],
+            ctrl.LEFT[1],
+            ctrl.DOWN[1],
+            ctrl.RIGHT[1],
+          ].filter(Boolean)
+        );
+      }
+      renderKbdList(titleKeysPause, ctrl.PAUSE, ' / ');
+      renderKbdList(titleKeysRestart, ctrl.RESTART);
+      renderKbdList(titleKeysBack, ctrl.BACK);
     }
 
     function renderFinalVictoryOverlay() {

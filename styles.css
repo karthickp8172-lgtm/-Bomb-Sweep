@@ -122,13 +122,14 @@ body {
 
 .title-content {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: clamp(10px, 2.4vh, 22px) clamp(12px, 3vw, 24px);
+  justify-content: safe center;
+  padding: clamp(8px, 2vh, 22px) clamp(10px, 2.8vw, 24px);
   text-align: center;
-  gap: clamp(8px, 1.8vh, 14px);
+  gap: clamp(6px, 1.5vh, 14px);
   overflow-y: auto;
 }
 
@@ -343,10 +344,11 @@ kbd {
 /* Level Selection Screen */
 .panel-content {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: clamp(14px, 2.5vh, 24px) clamp(16px, 3vw, 28px);
-  gap: 14px;
+  padding: clamp(12px, 2.4vh, 24px) clamp(14px, 2.8vw, 28px);
+  gap: clamp(10px, 1.8vh, 14px);
   overflow-y: auto;
 }
 
@@ -790,7 +792,9 @@ kbd {
 
 .pause-card {
   width: min(100%, 380px);
-  padding: 24px 26px;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: clamp(16px, 3vh, 24px) clamp(18px, 3vw, 26px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1029,7 +1033,9 @@ body.reduced-motion *::after {
 
 .result-card {
   width: min(100%, 460px);
-  padding: 24px;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: clamp(16px, 3vh, 24px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1182,13 +1188,34 @@ body.reduced-motion *::after {
   width: 100%;
   padding: 12px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
   gap: 8px;
   background: var(--bg-card);
   border: 1px solid rgba(245, 158, 11, 0.38);
   border-radius: 6px;
   font-family: var(--font-mono);
   font-size: 0.8rem;
+}
+
+@media (max-width: 600px), (max-height: 460px) {
+  .controls-card,
+  .panel-header,
+  .panel-footer {
+    gap: 8px;
+  }
+
+  .panel-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .level-select-meta {
+    align-items: flex-start;
+  }
+
+  .result-actions {
+    gap: 6px;
+  }
 }
 
 .victory-achievements {

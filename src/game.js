@@ -180,6 +180,8 @@
       }
 
       this.input.clear();
+      this.pausedByVisibility = false;
+      this.settingsReturnMode = BombSweep.GAME_MODES.TITLE;
       this.state.setMode(BombSweep.GAME_MODES.PLAYING);
       this.lastTimestamp = 0;
       this.startLoop();
@@ -200,6 +202,7 @@
       }
       this.state.resetSession();
       this.input.clear();
+      this.pausedByVisibility = false;
       this.state.setMode(BombSweep.GAME_MODES.PLAYING);
       this.lastTimestamp = 0;
       if (this.audio && typeof this.audio.startMusic === 'function') {
@@ -271,6 +274,12 @@
 
     togglePause() {
       if (this.state.isPlaying()) {
+        if (
+          this.state.pendingOutcome ||
+          (this.state.player && !this.state.player.alive)
+        ) {
+          return;
+        }
         this.input.clear();
         if (this.audio && typeof this.audio.stopMusic === 'function') {
           this.audio.stopMusic();
@@ -278,6 +287,7 @@
         this.state.setMode(BombSweep.GAME_MODES.PAUSED);
       } else if (this.state.isPaused()) {
         this.input.clear();
+        this.pausedByVisibility = false;
         this.lastTimestamp = 0;
         if (this.audio && typeof this.audio.startMusic === 'function') {
           this.audio.startMusic();
@@ -294,6 +304,7 @@
       if (this.state.isTitle()) {
         return;
       }
+      this.pausedByVisibility = false;
       this.settingsReturnMode = BombSweep.GAME_MODES.TITLE;
       this.input.clear();
       if (this.audio && typeof this.audio.stopMusic === 'function') {
@@ -900,6 +911,8 @@
     completeLevel() {
       if (
         !this.state.isPlaying() ||
+        this.state.pendingOutcome ||
+        (this.state.player && !this.state.player.alive) ||
         this.state.completionAwarded ||
         !this.state.areAllBombsSecured()
       ) {
