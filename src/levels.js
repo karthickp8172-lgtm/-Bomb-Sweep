@@ -71,6 +71,13 @@
             col: zone.col,
             row: zone.row,
             label: zone.label || zone.id,
+            active: zone.active !== false,
+            acceptedBombIds: Object.freeze(
+              Array.isArray(zone.acceptedBombIds) ? [...zone.acceptedBombIds] : []
+            ),
+            acceptedTypes: Object.freeze(
+              Array.isArray(zone.acceptedTypes) ? [...zone.acceptedTypes] : []
+            ),
           })
         )
       ),
@@ -96,7 +103,8 @@
             id: sw.id,
             col: sw.col,
             row: sw.row,
-            targetGateId: sw.targetGateId,
+            targetGateId: sw.targetGateId || null,
+            targetSafeZoneId: sw.targetSafeZoneId || null,
             mode: sw.mode || 'latch',
           })
         )
@@ -388,14 +396,21 @@
     if (!Array.isArray(level.safeZones) || level.safeZones.length < (level.bombs || []).length) {
       errors.push(`Level ${level.id} has fewer safeZones than bombs.`);
     } else {
+      const bombIds = new Set((level.bombs || []).map((b) => b.id));
       for (const z of level.safeZones) {
         if (!inBounds(z.col, z.row) || blockedSet.has(key(z.col, z.row))) {
           errors.push(`Invalid safeZone ${z.id} on level ${level.id}`);
+        }
+        for (const acceptedId of z.acceptedBombIds || []) {
+          if (!bombIds.has(acceptedId)) {
+            errors.push(`SafeZone ${z.id} references unknown bomb ${acceptedId} on level ${level.id}`);
+          }
         }
       }
     }
 
     const gateIds = new Set((level.gates || []).map((g) => g.id));
+    const safeZoneIds = new Set((level.safeZones || []).map((z) => z.id));
     for (const g of level.gates || []) {
       if (!inBounds(g.col, g.row)) {
         errors.push(`Gate ${g.id} out of bounds on level ${level.id}`);
@@ -405,8 +420,11 @@
       if (!inBounds(sw.col, sw.row) || blockedSet.has(key(sw.col, sw.row))) {
         errors.push(`Switch ${sw.id} invalid position on level ${level.id}`);
       }
-      if (!gateIds.has(sw.targetGateId)) {
+      if (sw.targetGateId && !gateIds.has(sw.targetGateId)) {
         errors.push(`Switch ${sw.id} references missing gate ${sw.targetGateId} on level ${level.id}`);
+      }
+      if (sw.targetSafeZoneId && !safeZoneIds.has(sw.targetSafeZoneId)) {
+        errors.push(`Switch ${sw.id} references missing safeZone ${sw.targetSafeZoneId} on level ${level.id}`);
       }
     }
 

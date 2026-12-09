@@ -205,7 +205,8 @@
           </div>
         `;
 
-        resultNextButton.classList.toggle('is-hidden', !summary.hasNextLevel);
+        resultNextButton.textContent = 'Continue';
+        resultNextButton.classList.remove('is-hidden');
         resultRetryButton.textContent = 'Replay Level';
       } else if (mode === BombSweep.GAME_MODES.GAME_OVER) {
         resultBadge.textContent = 'UNIT ELIMINATED';

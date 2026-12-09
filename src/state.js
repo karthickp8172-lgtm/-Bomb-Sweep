@@ -73,6 +73,7 @@
       this.bombs = [];
       this.explosions = [];
       this.obstacleEffects = [];
+      this.secureEffects = [];
       this.obstacles = {};
       this.detonatedBombIds = new Set();
       this.safeZones = [];
@@ -207,27 +208,38 @@
 
       this.explosions = [];
       this.obstacleEffects = [];
+      this.secureEffects = [];
       this.detonatedBombIds = new Set();
 
-      this.safeZones = level.safeZones.map((zone) => ({
-        id: zone.id,
-        label: zone.label,
-        col: zone.col,
-        row: zone.row,
-        x: arena.offsetX + zone.col * tileSize,
-        y: arena.offsetY + zone.row * tileSize,
-        width: tileSize,
-        height: tileSize,
-        centerX: arena.offsetX + zone.col * tileSize + tileSize / 2,
-        centerY: arena.offsetY + zone.row * tileSize + tileSize / 2,
-        occupiedByBombId: null,
-      }));
+      this.safeZones = level.safeZones.map((zone) => {
+        if (BombSweep.SafeZoneSystem) {
+          return BombSweep.SafeZoneSystem.createSafeZoneState(zone, arena);
+        }
+        return {
+          id: zone.id,
+          label: zone.label,
+          col: zone.col,
+          row: zone.row,
+          x: arena.offsetX + zone.col * tileSize,
+          y: arena.offsetY + zone.row * tileSize,
+          width: tileSize,
+          height: tileSize,
+          centerX: arena.offsetX + zone.col * tileSize + tileSize / 2,
+          centerY: arena.offsetY + zone.row * tileSize + tileSize / 2,
+          active: zone.active !== false,
+          acceptedBombIds: zone.acceptedBombIds ? [...zone.acceptedBombIds] : [],
+          acceptedTypes: zone.acceptedTypes ? [...zone.acceptedTypes] : [],
+          occupiedByBombId: null,
+          rejectFlashRemaining: 0,
+        };
+      });
 
       this.switches = level.switches.map((sw) => ({
         id: sw.id,
         col: sw.col,
         row: sw.row,
-        targetGateId: sw.targetGateId,
+        targetGateId: sw.targetGateId || null,
+        targetSafeZoneId: sw.targetSafeZoneId || null,
         mode: sw.mode,
         activated: false,
         x: arena.offsetX + sw.col * tileSize,

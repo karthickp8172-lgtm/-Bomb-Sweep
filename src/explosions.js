@@ -152,7 +152,7 @@
   }
 
   function detonateBomb(state, config, initialBomb) {
-    if (!initialBomb || initialBomb.detonated) {
+    if (!initialBomb || initialBomb.secured || initialBomb.detonated) {
       return [];
     }
 

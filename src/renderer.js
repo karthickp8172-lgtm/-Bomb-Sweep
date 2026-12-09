@@ -82,6 +82,7 @@
       this.drawBombs(ctx, state.bombs, state.elapsedTime);
       this.drawPlayer(ctx, state.player);
       this.drawExplosions(ctx, state.explosions, state.arena);
+      this.drawSecureEffects(ctx, state.secureEffects);
       this.drawHUD(ctx, state);
 
       if (state.isPaused()) {
@@ -189,33 +190,74 @@
       for (let i = 0; i < safeZones.length; i += 1) {
         const zone = safeZones[i];
         const isOccupied = zone.occupiedByBombId !== null;
+        const isInactive = !zone.active;
+        const isRejecting = zone.rejectFlashRemaining > 0;
         const pad = 4;
+        const left = zone.x + pad;
+        const top = zone.y + pad;
+        const boxW = zone.width - pad * 2;
+        const boxH = zone.height - pad * 2;
 
-        ctx.fillStyle = isOccupied
-          ? 'rgba(34, 197, 94, 0.30)'
-          : palette.SAFE_ZONE_BG;
-        ctx.fillRect(
-          zone.x + pad,
-          zone.y + pad,
-          zone.width - pad * 2,
-          zone.height - pad * 2
-        );
+        if (isInactive) {
+          ctx.fillStyle = 'rgba(100, 116, 139, 0.14)';
+        } else if (isRejecting) {
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.24)';
+        } else if (isOccupied) {
+          ctx.fillStyle = 'rgba(34, 197, 94, 0.34)';
+        } else {
+          ctx.fillStyle = palette.SAFE_ZONE_BG;
+        }
+        ctx.fillRect(left, top, boxW, boxH);
 
-        ctx.strokeStyle = isOccupied ? palette.SAFE_ZONE_ACTIVE : palette.SAFE_ZONE_BORDER;
+        ctx.save();
+        if (isInactive) {
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = isRejecting ? palette.ACCENT_RED : '#64748b';
+        } else {
+          ctx.strokeStyle = isRejecting
+            ? palette.ACCENT_RED
+            : isOccupied
+              ? palette.SAFE_ZONE_ACTIVE
+              : palette.SAFE_ZONE_BORDER;
+        }
         ctx.lineWidth = 2;
-        ctx.strokeRect(
-          zone.x + pad + 1,
-          zone.y + pad + 1,
-          zone.width - pad * 2 - 2,
-          zone.height - pad * 2 - 2
-        );
+        ctx.strokeRect(left + 1, top + 1, boxW - 2, boxH - 2);
+        ctx.restore();
+
+        // Corner containment brackets
+        const bracketColor = isInactive
+          ? '#64748b'
+          : isRejecting
+            ? palette.ACCENT_RED
+            : palette.SAFE_ZONE_ACTIVE;
+        ctx.fillStyle = bracketColor;
+        const bLen = 6;
+        ctx.fillRect(left, top, bLen, 2);
+        ctx.fillRect(left, top, 2, bLen);
+        ctx.fillRect(left + boxW - bLen, top, bLen, 2);
+        ctx.fillRect(left + boxW - 2, top, 2, bLen);
+        ctx.fillRect(left, top + boxH - 2, bLen, 2);
+        ctx.fillRect(left, top + boxH - bLen, 2, bLen);
+        ctx.fillRect(left + boxW - bLen, top + boxH - 2, bLen, 2);
+        ctx.fillRect(left + boxW - 2, top + boxH - bLen, 2, bLen);
 
         if (!isOccupied) {
-          ctx.font = 'bold 10px "Courier New", monospace';
+          ctx.font = 'bold 9px "Courier New", monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = palette.SAFE_ZONE_ACTIVE;
-          ctx.fillText('SAFE', zone.centerX, zone.centerY);
+          ctx.fillStyle = isInactive
+            ? '#94a3b8'
+            : isRejecting
+              ? '#fecaca'
+              : palette.SAFE_ZONE_ACTIVE;
+
+          let text = 'SAFE';
+          if (isInactive) {
+            text = 'OFF';
+          } else if (zone.acceptedBombIds && zone.acceptedBombIds.length === 1) {
+            text = zone.acceptedBombIds[0];
+          }
+          ctx.fillText(text, zone.centerX, zone.centerY);
         }
       }
     }
@@ -428,6 +470,42 @@
           const oy = cy + offsets[k][1] * spread - 3;
           ctx.fillRect(ox, oy, 6, 6);
         }
+        ctx.restore();
+      }
+    }
+
+    drawSecureEffects(ctx, effects) {
+      if (!effects || effects.length === 0) {
+        return;
+      }
+
+      const palette = this.config.PALETTE;
+
+      for (let i = 0; i < effects.length; i += 1) {
+        const effect = effects[i];
+        const progress = Math.max(0, Math.min(1, effect.elapsed / effect.duration));
+        const alpha = Math.max(0, 1 - progress);
+        const riseY = effect.y - 18 - progress * 18;
+        const isSuccess = effect.kind !== 'reject';
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        if (isSuccess) {
+          ctx.strokeStyle = palette.SAFE_ZONE_ACTIVE;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(effect.x, effect.y, 16 + progress * 22, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.font = 'bold 11px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#090d14';
+        ctx.fillText(effect.label, effect.x + 1, riseY + 1);
+        ctx.fillStyle = isSuccess ? palette.SAFE_ZONE_ACTIVE : '#fca5a5';
+        ctx.fillText(effect.label, effect.x, riseY);
         ctx.restore();
       }
     }

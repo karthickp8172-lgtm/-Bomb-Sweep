@@ -173,6 +173,9 @@
 
       const detonatedBomb = this.updateBombFuses(dt);
       this.updateActiveExplosions(dt);
+      if (BombSweep.SafeZoneSystem) {
+        BombSweep.SafeZoneSystem.updateEffects(this.state, dt);
+      }
 
       if (
         detonatedBomb &&
@@ -288,10 +291,29 @@
 
         if (triggered && !sw.activated) {
           sw.activated = true;
-          this.setGateState(sw.targetGateId, true);
+          if (sw.targetGateId) {
+            this.setGateState(sw.targetGateId, true);
+          }
+          if (sw.targetSafeZoneId && BombSweep.SafeZoneSystem) {
+            BombSweep.SafeZoneSystem.setSafeZoneActive(
+              this.state,
+              sw.targetSafeZoneId,
+              true
+            );
+            this.updateSafeZones();
+          }
         } else if (!triggered && sw.mode === 'hold' && sw.activated) {
           sw.activated = false;
-          this.setGateState(sw.targetGateId, false);
+          if (sw.targetGateId) {
+            this.setGateState(sw.targetGateId, false);
+          }
+          if (sw.targetSafeZoneId && BombSweep.SafeZoneSystem) {
+            BombSweep.SafeZoneSystem.setSafeZoneActive(
+              this.state,
+              sw.targetSafeZoneId,
+              false
+            );
+          }
         }
       }
     }
@@ -305,39 +327,16 @@
     }
 
     updateSafeZones() {
-      const { SCORE_PER_BOMB, SCORE_PER_FUSE_SECOND } = this.config.BOMB;
-
-      for (let b = 0; b < this.state.bombs.length; b += 1) {
-        const bomb = this.state.bombs[b];
-        if (bomb.isMoving || bomb.secured || bomb.exploded) {
-          continue;
+      const SafeZoneSystem = BombSweep.SafeZoneSystem;
+      if (SafeZoneSystem) {
+        const result = SafeZoneSystem.processBombCaptures(this.state, this.config);
+        if (result.allSecured) {
+          this.completeLevel();
         }
-
-        for (let z = 0; z < this.state.safeZones.length; z += 1) {
-          const zone = this.state.safeZones[z];
-          if (zone.occupiedByBombId !== null) {
-            continue;
-          }
-
-          if (bomb.col === zone.col && bomb.row === zone.row) {
-            bomb.x = zone.centerX;
-            bomb.y = zone.centerY;
-            bomb.targetX = zone.centerX;
-            bomb.targetY = zone.centerY;
-            bomb.secured = true;
-            bomb.safeZoneId = zone.id;
-            zone.occupiedByBombId = bomb.id;
-
-            this.state.score +=
-              SCORE_PER_BOMB + Math.round(bomb.fuseRemaining * SCORE_PER_FUSE_SECOND);
-            break;
-          }
-        }
+        return result;
       }
 
-      if (this.state.getSecuredCount() === this.state.getTotalBombs()) {
-        this.completeLevel();
-      }
+      return { securedBombs: [], rejectedAttempts: [], allSecured: false };
     }
 
     updateBombFuses(dt) {
