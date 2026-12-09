@@ -38,6 +38,11 @@
         typeof levelScoring.maxComboMultiplier === 'number'
           ? levelScoring.maxComboMultiplier
           : scoreCfg.MAX_COMBO_MULTIPLIER || 2.5,
+      levelMultiplier:
+        typeof levelScoring.levelMultiplier === 'number' &&
+        levelScoring.levelMultiplier > 0
+          ? levelScoring.levelMultiplier
+          : 1,
     };
   }
 
@@ -74,12 +79,13 @@
     const basePoints = cfg.perBomb;
     const fuseBonus = Math.round((bomb.fuseRemaining || 0) * cfg.perFuseSecond);
     const rawSubtotal = basePoints + fuseBonus;
-    const totalPoints = Math.round(rawSubtotal * multiplier);
-    const comboBonus = Math.max(0, totalPoints - rawSubtotal);
+    const totalPoints = Math.round(rawSubtotal * multiplier * cfg.levelMultiplier);
+    const comboBonus = Math.max(0, Math.round(rawSubtotal * (multiplier - 1)));
 
     return {
       comboCount: nextCombo,
       multiplier,
+      levelMultiplier: cfg.levelMultiplier,
       basePoints,
       fuseBonus,
       comboBonus,
@@ -105,12 +111,16 @@
     const cfg = getLevelScoringConfig(level, config);
 
     const timeBonus = Math.round(
-      Math.max(0, state.timeRemaining) * cfg.perTimeRemainingSecond
+      Math.max(0, state.timeRemaining) *
+        cfg.perTimeRemainingSecond *
+        cfg.levelMultiplier
     );
     const movesLeft = Math.max(0, state.limits.maxMoves - state.movesUsed);
     const pushesLeft = Math.max(0, state.limits.maxPushes - state.pushesUsed);
-    const resourceBonus =
-      movesLeft * cfg.perRemainingMove + pushesLeft * cfg.perRemainingPush;
+    const resourceBonus = Math.round(
+      (movesLeft * cfg.perRemainingMove + pushesLeft * cfg.perRemainingPush) *
+        cfg.levelMultiplier
+    );
 
     let efficiencyBonusPoints = 0;
     let efficiencyBonusAwarded = false;
@@ -127,6 +137,7 @@
     return {
       timeBonus,
       resourceBonus,
+      levelMultiplier: cfg.levelMultiplier,
       movesLeft,
       pushesLeft,
       efficiencyBonusPoints,

@@ -101,6 +101,7 @@
       this.drawExplosions(ctx, state.explosions, state.arena);
       this.drawParticles(ctx, state.particles);
       this.drawSecureEffects(ctx, state.secureEffects);
+      this.drawDangerVignette(ctx, state);
       ctx.restore();
 
       this.drawHUD(ctx, state);
@@ -829,6 +830,38 @@
       ctx.fillRect(player.x - 2, player.y - 2, 4, 4);
     }
 
+    drawDangerVignette(ctx, state) {
+      const bombs = state.bombs || [];
+      const criticalThreshold = this.config.BOMB.CRITICAL_THRESHOLD_SECONDS || 5;
+      let minFuse = Infinity;
+
+      for (let i = 0; i < bombs.length; i += 1) {
+        const b = bombs[i];
+        if (b.fuseActive && !b.secured && !b.detonated && b.fuseRemaining <= criticalThreshold) {
+          if (b.fuseRemaining < minFuse) {
+            minFuse = b.fuseRemaining;
+          }
+        }
+      }
+
+      if (!Number.isFinite(minFuse)) {
+        return;
+      }
+
+      const { LOGICAL_WIDTH, LOGICAL_HEIGHT, HUD_HEIGHT } = this.config.CANVAS;
+      const urgency = 1 - Math.max(0, minFuse) / criticalThreshold;
+      const pulse = this.reducedMotion
+        ? 0.55
+        : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(state.elapsedTime * (10 + urgency * 14)));
+      const alpha = (0.18 + urgency * 0.35) * pulse;
+
+      ctx.save();
+      ctx.strokeStyle = `rgba(239, 68, 68, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, HUD_HEIGHT + 3, LOGICAL_WIDTH - 6, LOGICAL_HEIGHT - HUD_HEIGHT - 6);
+      ctx.restore();
+    }
+
     drawHUD(ctx, state) {
       const { LOGICAL_WIDTH, HUD_HEIGHT } = this.config.CANVAS;
       const palette = this.config.PALETTE;
@@ -939,8 +972,12 @@
       ctx.font = 'bold 15px "Courier New", monospace';
       ctx.fillStyle = palette.HUD_VALUE;
       const statusPrefix = state.isPaused() ? '[PAUSED] ' : '';
+      const multTag =
+        level.scoring && level.scoring.levelMultiplier > 1
+          ? ` • x${level.scoring.levelMultiplier}`
+          : '';
       ctx.fillText(
-        `${statusPrefix}${level.code} // ${level.name.toUpperCase()} [${level.difficulty}]`,
+        `${statusPrefix}${level.code} // ${level.name.toUpperCase()} [${level.difficulty}${multTag}]`,
         centerX,
         7
       );

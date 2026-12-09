@@ -728,6 +728,14 @@
 
       this.state.displayScore = this.state.score;
 
+      const finalSummary = this.progress
+        ? this.progress.getSummary()
+        : {
+            completedCount: 1,
+            total: this.state.levelRegistry.count(),
+            totalBestScore: this.state.score,
+          };
+
       this.state.completionSummary = {
         levelId: this.state.currentLevelId,
         levelName: level.name,
@@ -736,6 +744,7 @@
         completionTime: this.state.elapsedTime,
         timeBonus: bonuses.timeBonus,
         resourceBonus: bonuses.resourceBonus,
+        levelMultiplier: bonuses.levelMultiplier || 1,
         movesUsed: this.state.movesUsed,
         pushesUsed: this.state.pushesUsed,
         maxComboInLevel: this.state.maxComboInLevel,
@@ -746,6 +755,10 @@
         newlyUnlockedAchievements: achResult.newlyUnlocked,
         achievementBonusPoints: achResult.newlyAwardedPoints,
         newlyUnlockedLevelId: progressResult.newlyUnlockedLevelId,
+        completedAllLevels: finalSummary.completedCount >= finalSummary.total,
+        completedCount: finalSummary.completedCount,
+        totalLevels: finalSummary.total,
+        campaignTotalScore: finalSummary.totalBestScore || this.state.score,
         hasNextLevel: Boolean(
           this.state.levelRegistry.getNextLevel(this.state.currentLevelId)
         ),

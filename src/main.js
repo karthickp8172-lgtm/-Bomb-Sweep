@@ -389,16 +389,37 @@
 
     function renderResultOverlay(mode) {
       const isVictory = mode === BombSweep.GAME_MODES.LEVEL_COMPLETE;
+      const summary = state.completionSummary || {};
+      const isUltimateVictory = isVictory && !summary.hasNextLevel && summary.completedAllLevels;
+      const resultCard = levelResultScreen.querySelector('.result-card');
+      if (resultCard) {
+        resultCard.classList.toggle('is-ultimate', Boolean(isUltimateVictory));
+      }
+
       resultBadge.classList.toggle('is-success', isVictory);
       resultBadge.classList.toggle('is-danger', !isVictory);
 
       if (isVictory) {
-        const summary = state.completionSummary || {};
-        resultBadge.textContent = 'SECTOR CLEARED';
-        resultTitle.textContent = 'LEVEL COMPLETE';
-        resultMessage.textContent = summary.newlyUnlockedLevelId
-          ? `Sector ${summary.levelName} secured! Level ${summary.newlyUnlockedLevelId} is now unlocked.`
-          : `Sector ${summary.levelName} secured!`;
+        if (isUltimateVictory) {
+          resultBadge.textContent = `ALL ${summary.totalLevels} SECTORS CLEARED // ULTIMATE VICTORY`;
+          resultTitle.textContent = 'CAMPAIGN COMPLETE!';
+          resultMessage.textContent = `Ultimate Bomb Sweep neutralized! Total Career Score: ${summary.campaignTotalScore} PTS.`;
+        } else {
+          resultBadge.textContent = 'SECTOR CLEARED';
+          resultTitle.textContent = 'LEVEL COMPLETE';
+          resultMessage.textContent = summary.newlyUnlockedLevelId
+            ? `Sector ${summary.levelName} secured! Level ${summary.newlyUnlockedLevelId} is now unlocked.`
+            : `Sector ${summary.levelName} secured!`;
+        }
+
+        const multRow =
+          summary.levelMultiplier > 1
+            ? `
+          <div class="result-stat-item" style="grid-column: span 2;">
+            <span class="result-stat-label">FINAL SECTOR SCORE MULTIPLIER</span>
+            <span class="result-stat-value">x${summary.levelMultiplier} ACTIVE</span>
+          </div>`
+            : '';
 
         const resourceRow =
           summary.resourceBonus > 0
@@ -452,12 +473,17 @@
             <span class="result-stat-label">PUSHES USED</span>
             <span class="result-stat-value">${summary.pushesUsed || 0}/${state.limits.maxPushes}</span>
           </div>
+          ${multRow}
           ${resourceRow}
           ${bonusRow}
           ${achRow}
         `;
 
-        resultNextButton.textContent = summary.hasNextLevel ? 'Continue' : 'Level Select';
+        resultNextButton.textContent = summary.hasNextLevel
+          ? 'Continue'
+          : isUltimateVictory
+            ? 'View Achievements'
+            : 'Level Select';
         resultNextButton.classList.remove('is-hidden');
         resultRetryButton.textContent = 'Replay Level';
       } else if (mode === BombSweep.GAME_MODES.GAME_OVER) {
@@ -701,6 +727,12 @@
       const next = levelRegistry.getNextLevel(state.currentLevelId);
       if (next) {
         launchLevelWithTransition(next.id);
+      } else if (
+        state.completionSummary &&
+        state.completionSummary.completedAllLevels &&
+        achievements
+      ) {
+        game.openAchievements();
       } else {
         game.openLevelSelect();
       }

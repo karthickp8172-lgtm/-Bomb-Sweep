@@ -249,10 +249,16 @@
 
     getSummary() {
       const total = this.levelRegistry.count();
+      let totalBestScore = 0;
+      const keys = Object.keys(this.data.bestScores);
+      for (let i = 0; i < keys.length; i += 1) {
+        totalBestScore += this.data.bestScores[keys[i]] || 0;
+      }
       return {
         total,
         unlockedCount: this.data.unlockedLevelIds.length,
         completedCount: this.data.completedLevelIds.length,
+        totalBestScore,
         unlockedLevelIds: [...this.data.unlockedLevelIds],
         completedLevelIds: [...this.data.completedLevelIds],
       };

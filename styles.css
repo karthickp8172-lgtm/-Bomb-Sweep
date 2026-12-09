@@ -460,6 +460,12 @@ kbd {
   background: rgba(239, 68, 68, 0.16);
 }
 
+.level-difficulty.is-expert {
+  color: #f0abfc;
+  background: rgba(192, 38, 211, 0.2);
+  border: 1px solid rgba(217, 70, 239, 0.4);
+}
+
 .level-status-pill {
   padding: 2px 7px;
   font-family: var(--font-mono);
@@ -826,6 +832,13 @@ body.reduced-motion *::after {
   border: 2px solid var(--border-steel);
   border-radius: 6px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+}
+
+.result-card.is-ultimate {
+  border-color: var(--accent-amber);
+  box-shadow:
+    0 0 0 1px rgba(245, 158, 11, 0.45),
+    0 20px 60px rgba(245, 158, 11, 0.25);
 }
 
 .result-title {
