@@ -143,6 +143,22 @@
       }
 
       this.state.elapsedTime += dt;
+
+      if (this.state.pendingOutcome) {
+        this.updateActiveExplosions(dt);
+        this.state.pendingOutcome.delay -= dt;
+        if (this.state.pendingOutcome.delay <= 0) {
+          const outcome = this.state.pendingOutcome;
+          this.state.pendingOutcome = null;
+          if (outcome.mode === BombSweep.GAME_MODES.GAME_OVER) {
+            this.triggerGameOver(outcome.reason);
+          } else {
+            this.failLevel(outcome.reason);
+          }
+        }
+        return;
+      }
+
       this.state.timeRemaining = Math.max(0, this.state.timeRemaining - dt);
 
       if (this.state.timeRemaining <= 0) {
@@ -155,7 +171,24 @@
         return;
       }
 
-      this.updateBombFuses(dt);
+      const detonatedBomb = this.updateBombFuses(dt);
+      this.updateActiveExplosions(dt);
+
+      if (
+        detonatedBomb &&
+        !this.state.pendingOutcome &&
+        !(
+          this.state.currentLevelConfig &&
+          this.state.currentLevelConfig.mechanics &&
+          this.state.currentLevelConfig.mechanics.allowSurvivableDetonation
+        )
+      ) {
+        this.state.pendingOutcome = {
+          mode: BombSweep.GAME_MODES.LEVEL_FAILED,
+          reason: `Bomb ${detonatedBomb.id} detonated before reaching a safe zone!`,
+          delay: this.config.EXPLOSION.GAME_OVER_DELAY_SECONDS,
+        };
+      }
     }
 
     updateGridMovement(dt) {
@@ -308,19 +341,39 @@
     }
 
     updateBombFuses(dt) {
+      const ExplosionSystem = BombSweep.ExplosionSystem;
+      let firstDetonated = null;
+
       for (let i = 0; i < this.state.bombs.length; i += 1) {
         const bomb = this.state.bombs[i];
-        if (bomb.secured) {
+        if (!bomb.fuseActive || bomb.secured || bomb.detonated) {
           continue;
         }
 
         bomb.fuseRemaining = Math.max(0, bomb.fuseRemaining - dt);
         if (bomb.fuseRemaining <= 0) {
-          bomb.exploded = true;
-          this.failLevel(`Bomb ${bomb.id} detonated!`);
-          return;
+          ExplosionSystem.detonateBomb(this.state, this.config, bomb);
+          if (!firstDetonated) {
+            firstDetonated = bomb;
+          }
         }
       }
+
+      return firstDetonated;
+    }
+
+    updateActiveExplosions(dt) {
+      const ExplosionSystem = BombSweep.ExplosionSystem;
+      ExplosionSystem.updateExplosions(this.state, this.config, dt, {
+        onPlayerKilled: (explosion) => {
+          this.input.clear();
+          this.state.pendingOutcome = {
+            mode: BombSweep.GAME_MODES.GAME_OVER,
+            reason: `Caught in Bomb ${explosion.sourceBombId} explosion!`,
+            delay: this.config.EXPLOSION.GAME_OVER_DELAY_SECONDS,
+          };
+        },
+      });
     }
 
     completeLevel() {
@@ -361,6 +414,12 @@
       this.state.failureReason = reason;
       this.input.clear();
       this.state.setMode(BombSweep.GAME_MODES.LEVEL_FAILED);
+    }
+
+    triggerGameOver(reason) {
+      this.state.failureReason = reason;
+      this.input.clear();
+      this.state.setMode(BombSweep.GAME_MODES.GAME_OVER);
     }
 
     render() {

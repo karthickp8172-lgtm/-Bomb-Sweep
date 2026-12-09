@@ -207,6 +207,25 @@
 
         resultNextButton.classList.toggle('is-hidden', !summary.hasNextLevel);
         resultRetryButton.textContent = 'Replay Level';
+      } else if (mode === BombSweep.GAME_MODES.GAME_OVER) {
+        resultBadge.textContent = 'UNIT ELIMINATED';
+        resultTitle.textContent = 'GAME OVER';
+        resultMessage.textContent =
+          state.failureReason || 'Player caught in bomb detonation.';
+
+        resultStats.innerHTML = `
+          <div class="result-stat-item">
+            <span class="result-stat-label">BOMBS SECURED</span>
+            <span class="result-stat-value">${state.getSecuredCount()}/${state.getTotalBombs()}</span>
+          </div>
+          <div class="result-stat-item">
+            <span class="result-stat-label">SCORE</span>
+            <span class="result-stat-value">${state.score}</span>
+          </div>
+        `;
+
+        resultNextButton.classList.add('is-hidden');
+        resultRetryButton.textContent = 'Retry Level';
       } else {
         resultBadge.textContent = 'MISSION FAILED';
         resultTitle.textContent = 'SWEEP FAILED';
@@ -235,7 +254,9 @@
       levelSelectScreen.classList.toggle('is-hidden', mode !== MODES.LEVEL_SELECT);
       levelResultScreen.classList.toggle(
         'is-hidden',
-        mode !== MODES.LEVEL_COMPLETE && mode !== MODES.LEVEL_FAILED
+        mode !== MODES.LEVEL_COMPLETE &&
+          mode !== MODES.LEVEL_FAILED &&
+          mode !== MODES.GAME_OVER
       );
 
       if (mode === MODES.TITLE) {

@@ -45,6 +45,12 @@
             col: bomb.col,
             row: bomb.row,
             fuseDuration: bomb.fuseDuration,
+            fuseRule:
+              bomb.fuseRule ||
+              (spec.mechanics && spec.mechanics.defaultFuseRule) ||
+              'on_spawn',
+            blastRadius:
+              typeof bomb.blastRadius === 'number' ? bomb.blastRadius : 1,
             type: bomb.type || 'standard',
           })
         )
@@ -102,9 +108,11 @@
         Object.assign(
           {
             bombTypes: ['standard'],
+            defaultFuseRule: 'on_spawn',
             gateBehavior: 'latch',
             hazardsEnabled: false,
             chainDetonation: false,
+            allowSurvivableDetonation: false,
           },
           spec.mechanics || {}
         )

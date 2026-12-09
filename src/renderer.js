@@ -78,8 +78,9 @@
       this.drawSafeZones(ctx, state.safeZones);
       this.drawSwitches(ctx, state.switches);
       this.drawGates(ctx, state.gates);
-      this.drawBombs(ctx, state.bombs);
+      this.drawBombs(ctx, state.bombs, state.elapsedTime);
       this.drawPlayer(ctx, state.player);
+      this.drawExplosions(ctx, state.explosions, state.arena);
       this.drawHUD(ctx, state);
 
       if (state.isPaused()) {
@@ -285,13 +286,37 @@
       }
     }
 
-    drawBombs(ctx, bombs) {
+    drawBombs(ctx, bombs, elapsedTime = 0) {
       const palette = this.config.PALETTE;
+      const { WARNING_THRESHOLD_SECONDS, CRITICAL_THRESHOLD_SECONDS } = this.config.BOMB;
 
       for (let i = 0; i < bombs.length; i += 1) {
         const bomb = bombs[i];
+        if (bomb.detonated) {
+          continue;
+        }
+
         const radius = bomb.size * 0.44;
-        const isUrgent = !bomb.secured && bomb.fuseRemaining <= 8;
+        const isCritical =
+          bomb.fuseActive && !bomb.secured && bomb.fuseRemaining <= CRITICAL_THRESHOLD_SECONDS;
+        const isWarning =
+          bomb.fuseActive &&
+          !bomb.secured &&
+          !isCritical &&
+          bomb.fuseRemaining <= WARNING_THRESHOLD_SECONDS;
+
+        // Pulsing warning halo as detonation approaches
+        if (isCritical || isWarning) {
+          const pulseSpeed = isCritical ? 18 : 8;
+          const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * pulseSpeed);
+          const haloRadius = radius + 4 + pulse * (isCritical ? 6 : 3);
+          ctx.fillStyle = isCritical
+            ? `rgba(239, 68, 68, ${(0.22 + pulse * 0.28).toFixed(2)})`
+            : `rgba(251, 146, 60, ${(0.14 + pulse * 0.16).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(bomb.x, bomb.y, haloRadius, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         // Shadow
         ctx.fillStyle = palette.PLAYER_SHADOW;
@@ -299,35 +324,55 @@
         ctx.ellipse(bomb.x, bomb.y + radius, radius * 0.85, 4, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        if (bomb.exploded) {
-          ctx.strokeStyle = palette.ACCENT_RED;
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.arc(bomb.x, bomb.y, radius + 8, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-
         // Bomb body
         ctx.fillStyle = palette.BOMB_BODY;
         ctx.beginPath();
         ctx.arc(bomb.x, bomb.y, radius, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = bomb.secured
-          ? palette.BOMB_SECURED
-          : isUrgent
-            ? palette.BOMB_FUSE_URGENT
-            : palette.BOMB_RING;
-        ctx.lineWidth = 3;
+        let ringColor = palette.BOMB_RING;
+        if (bomb.secured) {
+          ringColor = palette.BOMB_SECURED;
+        } else if (!bomb.fuseActive) {
+          ringColor = palette.BOMB_FUSE_INACTIVE;
+        } else if (isCritical) {
+          ringColor = palette.BOMB_FUSE_URGENT;
+        } else if (isWarning) {
+          ringColor = palette.BOMB_FUSE_WARN;
+        }
+
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = isCritical ? 3.5 : 3;
         ctx.stroke();
+
+        // Radial countdown arc
+        if (bomb.fuseActive && !bomb.secured && bomb.fuseDuration > 0) {
+          const fraction = Math.max(0, Math.min(1, bomb.fuseRemaining / bomb.fuseDuration));
+          const startAngle = -Math.PI / 2;
+          const endAngle = startAngle + Math.PI * 2 * fraction;
+          ctx.strokeStyle = isCritical
+            ? palette.BOMB_FUSE_URGENT
+            : isWarning
+              ? palette.BOMB_FUSE_WARN
+              : palette.BOMB_FUSE_NORMAL;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(bomb.x, bomb.y, radius + 2.5, startAngle, endAngle);
+          ctx.stroke();
+        }
 
         // Top fuse cap & spark
         ctx.fillStyle = '#64748b';
         ctx.fillRect(bomb.x - 3, bomb.y - radius - 4, 6, 5);
-        if (!bomb.secured) {
-          ctx.fillStyle = isUrgent ? palette.BOMB_FUSE_URGENT : palette.BOMB_FUSE_NORMAL;
+        if (!bomb.secured && bomb.fuseActive) {
+          const sparkFlicker = 2.5 + 1.2 * Math.sin(elapsedTime * (isCritical ? 24 : 12));
+          ctx.fillStyle = isCritical
+            ? palette.BOMB_FUSE_URGENT
+            : isWarning
+              ? palette.BOMB_FUSE_WARN
+              : palette.BOMB_FUSE_NORMAL;
           ctx.beginPath();
-          ctx.arc(bomb.x + 3, bomb.y - radius - 5, 3, 0, Math.PI * 2);
+          ctx.arc(bomb.x + 3, bomb.y - radius - 5, sparkFlicker, 0, Math.PI * 2);
           ctx.fill();
         }
 
@@ -338,10 +383,69 @@
         if (bomb.secured) {
           ctx.fillStyle = palette.BOMB_SECURED;
           ctx.fillText('OK', bomb.x, bomb.y + 1);
+        } else if (!bomb.fuseActive) {
+          ctx.fillStyle = palette.BOMB_FUSE_INACTIVE;
+          ctx.fillText(`${Math.ceil(bomb.fuseRemaining)}`, bomb.x, bomb.y + 1);
         } else {
-          ctx.fillStyle = isUrgent ? palette.BOMB_FUSE_URGENT : palette.BOMB_FUSE_NORMAL;
+          ctx.fillStyle = isCritical
+            ? '#ffffff'
+            : isWarning
+              ? palette.BOMB_FUSE_WARN
+              : palette.BOMB_FUSE_NORMAL;
           ctx.fillText(`${Math.ceil(bomb.fuseRemaining)}`, bomb.x, bomb.y + 1);
         }
+      }
+    }
+
+    drawExplosions(ctx, explosions, arena) {
+      if (!explosions || explosions.length === 0) {
+        return;
+      }
+
+      const tileSize = arena.tileSize;
+      const palette = this.config.PALETTE;
+
+      for (let i = 0; i < explosions.length; i += 1) {
+        const explosion = explosions[i];
+        const progress = Math.max(0, Math.min(1, explosion.elapsed / explosion.duration));
+        const fade = 1 - progress * 0.85;
+        const scale = progress < 0.25 ? 0.55 + (progress / 0.25) * 0.45 : 1 - (progress - 0.25) * 0.2;
+
+        // Expanding shockwave ring at origin
+        const originX = arena.offsetX + explosion.originCol * tileSize + tileSize / 2;
+        const originY = arena.offsetY + explosion.originRow * tileSize + tileSize / 2;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 0.75 * (1 - progress));
+        ctx.strokeStyle = palette.EXPLOSION_CORE;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(originX, originY, tileSize * (0.4 + progress * 1.45), 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Blast cells
+        for (let c = 0; c < explosion.cells.length; c += 1) {
+          const cell = explosion.cells[c];
+          const cx = arena.offsetX + cell.col * tileSize + tileSize / 2;
+          const cy = arena.offsetY + cell.row * tileSize + tileSize / 2;
+          const outerSize = tileSize * 0.92 * scale;
+          const innerSize = tileSize * 0.62 * scale;
+          const coreSize = tileSize * 0.34 * scale;
+
+          ctx.globalAlpha = fade * 0.85;
+          ctx.fillStyle = palette.EXPLOSION_OUTER;
+          ctx.fillRect(cx - outerSize / 2, cy - outerSize / 2, outerSize, outerSize);
+
+          ctx.globalAlpha = fade * 0.92;
+          ctx.fillStyle = palette.EXPLOSION_INNER;
+          ctx.fillRect(cx - innerSize / 2, cy - innerSize / 2, innerSize, innerSize);
+
+          if (progress < 0.7) {
+            ctx.globalAlpha = fade;
+            ctx.fillStyle = palette.EXPLOSION_CORE;
+            ctx.fillRect(cx - coreSize / 2, cy - coreSize / 2, coreSize, coreSize);
+          }
+        }
+        ctx.restore();
       }
     }
 
@@ -356,14 +460,26 @@
       ctx.ellipse(player.x, player.y + half - 1, half * 0.8, 5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = palette.PLAYER_OUTLINE;
+      ctx.fillStyle = player.alive ? palette.PLAYER_OUTLINE : palette.PLAYER_DEAD;
       ctx.fillRect(left - 2, top - 2, player.size + 4, player.size + 4);
 
-      ctx.fillStyle = palette.PLAYER_ARMOR;
+      ctx.fillStyle = player.alive ? palette.PLAYER_ARMOR : '#991b1b';
       ctx.fillRect(left, top + 2, player.size, player.size - 4);
 
-      ctx.fillStyle = palette.PLAYER_BODY;
+      ctx.fillStyle = player.alive ? palette.PLAYER_BODY : '#450a0a';
       ctx.fillRect(left + 4, top, player.size - 8, player.size);
+
+      if (!player.alive) {
+        ctx.strokeStyle = '#fecaca';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(left + 7, top + 7);
+        ctx.lineTo(left + player.size - 7, top + player.size - 7);
+        ctx.moveTo(left + player.size - 7, top + 7);
+        ctx.lineTo(left + 7, top + player.size - 7);
+        ctx.stroke();
+        return;
+      }
 
       ctx.fillStyle = palette.PLAYER_VISOR;
       const visorW = 14;

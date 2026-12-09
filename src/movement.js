@@ -49,7 +49,7 @@
   function getBombAt(state, col, row) {
     for (let i = 0; i < state.bombs.length; i += 1) {
       const bomb = state.bombs[i];
-      if (bomb.col === col && bomb.row === row) {
+      if (!bomb.detonated && bomb.col === col && bomb.row === row) {
         return bomb;
       }
     }
@@ -57,7 +57,7 @@
   }
 
   function canPushBomb(state, config, bomb, dx, dy) {
-    if (!bomb || bomb.secured || bomb.exploded || bomb.isMoving) {
+    if (!bomb || bomb.secured || bomb.detonated || bomb.exploded || bomb.isMoving) {
       return { allowed: false, reason: 'bomb_locked' };
     }
 
@@ -127,6 +127,13 @@
           reason: pushCheck.reason,
           blockedBomb: bomb,
         };
+      }
+
+      if (
+        bomb.fuseRule === config.FUSE_RULES.ON_FIRST_PUSH &&
+        !bomb.fuseActive
+      ) {
+        bomb.fuseActive = true;
       }
 
       beginStep(

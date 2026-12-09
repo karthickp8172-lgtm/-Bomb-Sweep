@@ -10,6 +10,7 @@
     PAUSED: 'PAUSED',
     LEVEL_COMPLETE: 'LEVEL_COMPLETE',
     LEVEL_FAILED: 'LEVEL_FAILED',
+    GAME_OVER: 'GAME_OVER',
   });
 
   function buildArenaFromLevel(levelConfig, config) {
@@ -70,6 +71,7 @@
       this.arena = null;
       this.player = null;
       this.bombs = [];
+      this.explosions = [];
       this.safeZones = [];
       this.switches = [];
       this.gates = [];
@@ -82,6 +84,7 @@
       this.pushesUsed = 0;
       this.lastPlayerTile = { col: 0, row: 0 };
       this.failureReason = '';
+      this.pendingOutcome = null;
       this.completionSummary = null;
 
       this.loadLevel(this.currentLevelId);
@@ -127,6 +130,7 @@
         isMoving: false,
         moveProgress: 1,
         moveDuration: this.config.PLAYER.STEP_DURATION_SECONDS,
+        alive: true,
       };
 
       this.lastPlayerTile = {
@@ -134,8 +138,18 @@
         row: level.playerSpawn.row,
       };
 
+      const defaultFuseRule =
+        (level.mechanics && level.mechanics.defaultFuseRule) ||
+        this.config.BOMB.DEFAULT_FUSE_RULE;
+
       this.bombs = level.bombs.map((bomb) => {
         const pos = tileToCenter(arena, bomb.col, bomb.row);
+        const fuseRule = bomb.fuseRule || defaultFuseRule;
+        const fuseDuration =
+          typeof bomb.fuseDuration === 'number'
+            ? bomb.fuseDuration
+            : this.config.BOMB.DEFAULT_FUSE_DURATION;
+
         return {
           id: bomb.id,
           type: bomb.type,
@@ -151,13 +165,22 @@
           isMoving: false,
           moveProgress: 1,
           moveDuration: this.config.BOMB.STEP_DURATION_SECONDS,
-          fuseDuration: bomb.fuseDuration,
-          fuseRemaining: bomb.fuseDuration,
+          fuseDuration,
+          fuseRemaining: fuseDuration,
+          fuseRule,
+          fuseActive: fuseRule === this.config.FUSE_RULES.ON_SPAWN,
+          blastRadius:
+            typeof bomb.blastRadius === 'number'
+              ? bomb.blastRadius
+              : this.config.BOMB.DEFAULT_BLAST_RADIUS,
           secured: false,
+          detonated: false,
           exploded: false,
           safeZoneId: null,
         };
       });
+
+      this.explosions = [];
 
       this.safeZones = level.safeZones.map((zone) => ({
         id: zone.id,
@@ -204,6 +227,7 @@
       this.movesUsed = 0;
       this.pushesUsed = 0;
       this.failureReason = '';
+      this.pendingOutcome = null;
       this.completionSummary = null;
     }
 
@@ -262,6 +286,10 @@
 
     isLevelFailed() {
       return this.mode === GAME_MODES.LEVEL_FAILED;
+    }
+
+    isGameOver() {
+      return this.mode === GAME_MODES.GAME_OVER;
     }
   }
 

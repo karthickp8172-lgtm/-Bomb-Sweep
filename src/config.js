@@ -44,10 +44,27 @@
     BOMB: Object.freeze({
       SIZE: 32,
       STEP_DURATION_SECONDS: 0.125,
+      DEFAULT_FUSE_DURATION: 30,
+      DEFAULT_FUSE_RULE: 'on_spawn',
+      DEFAULT_BLAST_RADIUS: 1,
+      WARNING_THRESHOLD_SECONDS: 10,
+      CRITICAL_THRESHOLD_SECONDS: 5,
       CAPTURE_RADIUS: 18,
       SCORE_PER_BOMB: 250,
       SCORE_PER_FUSE_SECOND: 10,
       SCORE_PER_TIME_SECOND: 15,
+    }),
+
+    FUSE_RULES: Object.freeze({
+      ON_SPAWN: 'on_spawn',
+      ON_FIRST_PUSH: 'on_first_push',
+      MANUAL: 'manual',
+    }),
+
+    EXPLOSION: Object.freeze({
+      DURATION_SECONDS: 0.75,
+      ACTIVE_COLLISION_SECONDS: 0.45,
+      GAME_OVER_DELAY_SECONDS: 0.7,
     }),
 
     PALETTE: Object.freeze({
@@ -91,15 +108,22 @@
 
       BOMB_BODY: '#111827',
       BOMB_RING: '#475569',
+      BOMB_FUSE_INACTIVE: '#38bdf8',
       BOMB_FUSE_NORMAL: '#facc15',
+      BOMB_FUSE_WARN: '#fb923c',
       BOMB_FUSE_URGENT: '#ef4444',
       BOMB_SECURED: '#22c55e',
+
+      EXPLOSION_CORE: '#fef08a',
+      EXPLOSION_INNER: '#f97316',
+      EXPLOSION_OUTER: '#ef4444',
 
       PLAYER_SHADOW: 'rgba(0, 0, 0, 0.45)',
       PLAYER_BODY: '#0ea5e9',
       PLAYER_ARMOR: '#e2e8f0',
       PLAYER_OUTLINE: '#082f49',
       PLAYER_VISOR: '#fde047',
+      PLAYER_DEAD: '#ef4444',
 
       OVERLAY_PAUSE_BG: 'rgba(7, 9, 13, 0.78)',
       ACCENT_AMBER: '#f59e0b',
