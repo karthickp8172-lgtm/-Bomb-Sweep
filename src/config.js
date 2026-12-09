@@ -1,0 +1,84 @@
+(function (global) {
+  'use strict';
+
+  const BombSweep = global.BombSweep || (global.BombSweep = {});
+
+  const TILE_SIZE = 48;
+  const ARENA_COLS = 20;
+  const ARENA_ROWS = 12;
+  const HUD_HEIGHT = 64;
+
+  BombSweep.CONFIG = Object.freeze({
+    TITLE: 'BOMB SWEEP',
+    DIFFICULTY: 'MEDIUM',
+
+    CANVAS: Object.freeze({
+      LOGICAL_WIDTH: ARENA_COLS * TILE_SIZE, // 960
+      LOGICAL_HEIGHT: HUD_HEIGHT + ARENA_ROWS * TILE_SIZE, // 640
+      HUD_HEIGHT: HUD_HEIGHT,
+    }),
+
+    ARENA: Object.freeze({
+      TILE_SIZE: TILE_SIZE,
+      COLS: ARENA_COLS,
+      ROWS: ARENA_ROWS,
+      TILE_TYPES: Object.freeze({
+        FLOOR: 0,
+        WALL: 1,
+      }),
+    }),
+
+    GAME: Object.freeze({
+      ROUND_DURATION_SECONDS: 90,
+      MAX_DELTA_SECONDS: 0.05,
+    }),
+
+    PLAYER: Object.freeze({
+      SIZE: 32,
+      SPEED: 220, // pixels per second
+    }),
+
+    PALETTE: Object.freeze({
+      BG_VOID: '#07090d',
+      HUD_BG: '#0b0f17',
+      HUD_BORDER: '#2c3649',
+      HUD_LABEL: '#94a3b8',
+      HUD_VALUE: '#f8fafc',
+      HUD_SCORE: '#38bdf8',
+      HUD_TIME_NORMAL: '#22c55e',
+      HUD_TIME_WARN: '#facc15',
+      HUD_TIME_CRITICAL: '#ef4444',
+
+      FLOOR_A: '#151b26',
+      FLOOR_B: '#19202d',
+      FLOOR_SEAM: '#222b3c',
+      FLOOR_RIVET: '#2d394f',
+
+      WALL_BASE: '#334155',
+      WALL_TOP: '#475569',
+      WALL_SHADOW: '#1e293b',
+      WALL_TRIM: '#f59e0b',
+      WALL_TRIM_DARK: '#111827',
+
+      PLAYER_SHADOW: 'rgba(0, 0, 0, 0.45)',
+      PLAYER_BODY: '#0ea5e9',
+      PLAYER_ARMOR: '#e2e8f0',
+      PLAYER_OUTLINE: '#082f49',
+      PLAYER_VISOR: '#fde047',
+
+      OVERLAY_PAUSE_BG: 'rgba(7, 9, 13, 0.72)',
+      ACCENT_AMBER: '#f59e0b',
+      ACCENT_CYAN: '#38bdf8',
+    }),
+
+    CONTROLS: Object.freeze({
+      UP: Object.freeze(['KeyW', 'ArrowUp']),
+      DOWN: Object.freeze(['KeyS', 'ArrowDown']),
+      LEFT: Object.freeze(['KeyA', 'ArrowLeft']),
+      RIGHT: Object.freeze(['KeyD', 'ArrowRight']),
+      PAUSE: Object.freeze(['KeyP', 'Space']),
+      BACK: Object.freeze(['Escape']),
+      START: Object.freeze(['Enter', 'Space']),
+    }),
+  });
+})(window);

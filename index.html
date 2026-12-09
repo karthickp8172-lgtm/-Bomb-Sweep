@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bomb Sweep</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="arcade-shell">
+    <section id="canvas-stage" class="canvas-stage" aria-label="Bomb Sweep Game Stage">
+      <div id="canvas-frame" class="canvas-frame">
+        <canvas id="game-canvas" width="960" height="640" aria-label="Bomb Sweep Arena"></canvas>
+
+        <div id="title-screen" class="title-screen" role="dialog" aria-modal="true" aria-labelledby="game-title">
+          <div class="hazard-strip" aria-hidden="true"></div>
+
+          <div class="title-content">
+            <p class="arcade-badge">PHASE 01 // FOUNDATION BUILD</p>
+            <h1 id="game-title" class="game-title">BOMB SWEEP</h1>
+            <p class="game-tagline">Push timed bombs into safe zones before detonation.</p>
+
+            <button id="start-btn" class="start-btn" type="button">
+              Start Game
+            </button>
+
+            <div class="controls-card" aria-label="Controls">
+              <h2 class="controls-heading">CONTROLS</h2>
+              <ul class="controls-list">
+                <li>
+                  <span class="key-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
+                  <span class="key-divider">or</span>
+                  <span class="key-group"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
+                  <span class="control-desc">Move Unit</span>
+                </li>
+                <li>
+                  <span class="key-group"><kbd>P</kbd> / <kbd>Space</kbd></span>
+                  <span class="control-desc">Pause / Resume</span>
+                </li>
+                <li>
+                  <span class="key-group"><kbd>Esc</kbd></span>
+                  <span class="control-desc">Return to Title</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="hazard-strip" aria-hidden="true"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script defer src="src/config.js"></script>
+  <script defer src="src/state.js"></script>
+  <script defer src="src/input.js"></script>
+  <script defer src="src/renderer.js"></script>
+  <script defer src="src/game.js"></script>
+  <script defer src="src/main.js"></script>
+</body>
+</html>
