@@ -74,7 +74,7 @@
       ctx.fillStyle = this.config.PALETTE.BG_VOID;
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-      this.drawArena(ctx, state.arena);
+      this.drawArena(ctx, state.arena, state.obstacles);
       this.drawObstacleEffects(ctx, state.obstacleEffects, state.arena);
       this.drawSafeZones(ctx, state.safeZones);
       this.drawSwitches(ctx, state.switches);
@@ -93,7 +93,7 @@
       ctx.restore();
     }
 
-    drawArena(ctx, arena) {
+    drawArena(ctx, arena, obstacles = {}) {
       const { WALL, OBSTACLE } = this.config.ARENA.TILE_TYPES;
       const tileSize = arena.tileSize;
 
@@ -106,7 +106,8 @@
           if (tile === WALL) {
             this.drawWallTile(ctx, x, y, tileSize, row, col, arena);
           } else if (tile === OBSTACLE) {
-            this.drawObstacleTile(ctx, x, y, tileSize);
+            const obstacle = obstacles ? obstacles[`${col},${row}`] : null;
+            this.drawObstacleTile(ctx, x, y, tileSize, obstacle);
           } else {
             this.drawFloorTile(ctx, x, y, tileSize, row, col);
           }
@@ -162,8 +163,20 @@
       ctx.fillRect(x + size - 9, y + 9, 3, 3);
     }
 
-    drawObstacleTile(ctx, x, y, size) {
+    drawObstacleTile(ctx, x, y, size, obstacle = null) {
       const palette = this.config.PALETTE;
+      const isDestructible = !obstacle || obstacle.destructible !== false;
+
+      if (!isDestructible) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(x + 4, y + 4, size - 8, size - 8);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 6, y + 6, size - 12, size - 12);
+        return;
+      }
 
       ctx.fillStyle = palette.OBSTACLE_SHADOW;
       ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
@@ -183,6 +196,28 @@
       ctx.moveTo(x + size - 9, y + 12);
       ctx.lineTo(x + 9, y + size - 10);
       ctx.stroke();
+
+      // Cracks & HP pips for multi-durability obstacles
+      if (obstacle && obstacle.maxHp > 1) {
+        if (obstacle.hp < obstacle.maxHp) {
+          ctx.strokeStyle = '#fef3c7';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(x + size / 2, y + 8);
+          ctx.lineTo(x + size / 2 - 4, y + size / 2);
+          ctx.lineTo(x + size / 2 + 3, y + size - 10);
+          ctx.stroke();
+        }
+
+        const pipW = 6;
+        const gap = 3;
+        const totalW = obstacle.maxHp * pipW + (obstacle.maxHp - 1) * gap;
+        const startX = x + (size - totalW) / 2;
+        for (let p = 0; p < obstacle.maxHp; p += 1) {
+          ctx.fillStyle = p < obstacle.hp ? '#fde047' : '#451a03';
+          ctx.fillRect(startX + p * (pipW + gap), y + size - 8, pipW, 3);
+        }
+      }
     }
 
     drawSafeZones(ctx, safeZones) {
@@ -454,22 +489,34 @@
         const progress = Math.max(0, Math.min(1, effect.elapsed / effect.duration));
         const cx = arena.offsetX + effect.col * tileSize + tileSize / 2;
         const cy = arena.offsetY + effect.row * tileSize + tileSize / 2;
-        const spread = 6 + progress * 16;
 
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - progress);
-        ctx.fillStyle = palette.DEBRIS_CRATE;
 
-        const offsets = [
-          [-1, -1],
-          [1, -1],
-          [-1, 1],
-          [1, 1],
-        ];
-        for (let k = 0; k < offsets.length; k += 1) {
-          const ox = cx + offsets[k][0] * spread - 3;
-          const oy = cy + offsets[k][1] * spread - 3;
-          ctx.fillRect(ox, oy, 6, 6);
+        if (effect.effectType === 'damaged') {
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(
+            cx - tileSize * 0.42,
+            cy - tileSize * 0.42,
+            tileSize * 0.84,
+            tileSize * 0.84
+          );
+        } else {
+          const spread = 6 + progress * 16;
+          ctx.fillStyle = palette.DEBRIS_CRATE;
+
+          const offsets = [
+            [-1, -1],
+            [1, -1],
+            [-1, 1],
+            [1, 1],
+          ];
+          for (let k = 0; k < offsets.length; k += 1) {
+            const ox = cx + offsets[k][0] * spread - 3;
+            const oy = cy + offsets[k][1] * spread - 3;
+            ctx.fillRect(ox, oy, 6, 6);
+          }
         }
         ctx.restore();
       }
@@ -634,15 +681,17 @@
       ctx.fillStyle = palette.HUD_SCORE;
       ctx.fillText(formatScore(state.score), 20, 24);
 
-      // Left-Center: Bombs Secured & Remaining Resource Budget
+      // Left-Center: Remaining Bombs & Resource Budget
+      const remainingBombs = state.getRemainingBombsCount();
+      const totalBombs = state.getTotalBombs();
       const movesLeft = Math.max(0, state.limits.maxMoves - state.movesUsed);
       const pushesLeft = Math.max(0, state.limits.maxPushes - state.pushesUsed);
 
       ctx.font = 'bold 11px "Courier New", monospace';
-      ctx.fillStyle = palette.HUD_VALUE;
+      ctx.fillStyle = remainingBombs === 0 ? palette.ACCENT_GREEN : palette.HUD_VALUE;
       ctx.fillText(
-        `BOMBS  ${state.getSecuredCount()}/${state.getTotalBombs()}`,
-        134,
+        `BOMBS LEFT ${remainingBombs}/${totalBombs}`,
+        132,
         10
       );
 

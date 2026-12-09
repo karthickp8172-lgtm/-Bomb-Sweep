@@ -4,18 +4,25 @@
   const BombSweep = global.BombSweep || (global.BombSweep = {});
 
   class Game {
-    constructor({ config, state, input, renderer, progress }) {
+    constructor({ config, state, input, renderer, progress, audio }) {
       this.config = config;
       this.state = state;
       this.input = input;
       this.renderer = renderer;
       this.progress = progress || null;
+      this.audio = audio || null;
 
       this.rafId = null;
       this.isRunning = false;
       this.lastTimestamp = 0;
 
       this.tick = this.tick.bind(this);
+    }
+
+    emitSound(eventName, payload) {
+      if (this.audio && typeof this.audio.play === 'function') {
+        this.audio.play(eventName, payload);
+      }
     }
 
     init() {
@@ -200,7 +207,8 @@
       if (!this.state.player.isMoving) {
         const dir = this.input.consumeBufferedDirection() || this.input.getGridDirection();
         if (dir) {
-          GridMovement.tryStep(this.state, this.config, dir);
+          const stepRes = GridMovement.tryStep(this.state, this.config, dir);
+          this.handleBlockedResourceStep(stepRes);
         }
       }
 
@@ -226,6 +234,7 @@
             this.input.consumeBufferedDirection() || this.input.getGridDirection();
           if (nextDir) {
             const stepRes = GridMovement.tryStep(this.state, this.config, nextDir);
+            this.handleBlockedResourceStep(stepRes);
             if (stepRes.moved && motionRes.leftoverDt > 0) {
               GridMovement.updateMotion(this.state, motionRes.leftoverDt, {
                 onBombStepComplete: () => {
@@ -243,6 +252,18 @@
       }
     }
 
+    handleBlockedResourceStep(stepRes) {
+      if (!stepRes || stepRes.moved) {
+        return;
+      }
+      if (stepRes.reason === 'move_limit_reached') {
+        this.emitSound('limit_blocked', { resource: 'moves' });
+        this.failLevel('Move budget exhausted before all bombs were secured.');
+      } else if (stepRes.reason === 'push_limit_reached') {
+        this.emitSound('limit_blocked', { resource: 'pushes' });
+      }
+    }
+
     hasMovingBombs() {
       for (let i = 0; i < this.state.bombs.length; i += 1) {
         if (this.state.bombs[i].isMoving) {
@@ -256,12 +277,9 @@
       if (!this.state.isPlaying()) {
         return;
       }
-      if (this.state.pushesUsed > this.state.limits.maxPushes) {
-        this.failLevel('Push resource limit exceeded.');
-        return;
-      }
-      if (this.state.movesUsed > this.state.limits.maxMoves) {
-        this.failLevel('Move limit exceeded.');
+      if (this.state.movesUsed >= this.state.limits.maxMoves) {
+        this.emitSound('limit_blocked', { resource: 'moves' });
+        this.failLevel('Move budget exhausted before all bombs were secured.');
       }
     }
 
@@ -303,6 +321,7 @@
           if (entered) {
             sw.activated = !sw.activated;
             this.toggleSwitchTargets(sw);
+            this.emitSound('switch_toggle', { switchId: sw.id, activated: sw.activated });
             if (sw.targetSafeZoneId && sw.activated) {
               safeZoneActivated = true;
             }
@@ -311,16 +330,19 @@
           if (entered) {
             sw.activated = true;
             this.applySwitchTargets(sw, true);
+            this.emitSound('switch_toggle', { switchId: sw.id, activated: true });
             if (sw.targetSafeZoneId) {
               safeZoneActivated = true;
             }
           } else if (exited) {
             sw.activated = false;
             this.applySwitchTargets(sw, false);
+            this.emitSound('switch_toggle', { switchId: sw.id, activated: false });
           }
         } else if (entered && !sw.activated) {
           sw.activated = true;
           this.applySwitchTargets(sw, true);
+          this.emitSound('switch_toggle', { switchId: sw.id, activated: true });
           if (sw.targetSafeZoneId) {
             safeZoneActivated = true;
           }
@@ -378,6 +400,9 @@
       const SafeZoneSystem = BombSweep.SafeZoneSystem;
       if (SafeZoneSystem) {
         const result = SafeZoneSystem.processBombCaptures(this.state, this.config);
+        if (result.securedBombs.length > 0) {
+          this.emitSound('bomb_secured', { count: result.securedBombs.length });
+        }
         if (result.allSecured) {
           this.completeLevel();
         }
@@ -390,6 +415,11 @@
     updateBombFuses(dt) {
       const ExplosionSystem = BombSweep.ExplosionSystem;
       let firstDetonated = null;
+      const hooks = {
+        onExplosion: (exp) => this.emitSound('explosion', exp),
+        onObstacleDamaged: (obs) => this.emitSound('obstacle_hit', obs),
+        onObstacleDestroyed: (obs) => this.emitSound('obstacle_destroy', obs),
+      };
 
       for (let i = 0; i < this.state.bombs.length; i += 1) {
         const bomb = this.state.bombs[i];
@@ -399,7 +429,7 @@
 
         bomb.fuseRemaining = Math.max(0, bomb.fuseRemaining - dt);
         if (bomb.fuseRemaining <= 0) {
-          ExplosionSystem.detonateBomb(this.state, this.config, bomb);
+          ExplosionSystem.detonateBomb(this.state, this.config, bomb, hooks);
           if (!firstDetonated) {
             firstDetonated = bomb;
           }
@@ -412,6 +442,9 @@
     updateActiveExplosions(dt) {
       const ExplosionSystem = BombSweep.ExplosionSystem;
       ExplosionSystem.updateExplosions(this.state, this.config, dt, {
+        onExplosion: (exp) => this.emitSound('explosion', exp),
+        onObstacleDamaged: (obs) => this.emitSound('obstacle_hit', obs),
+        onObstacleDestroyed: (obs) => this.emitSound('obstacle_destroy', obs),
         onPlayerKilled: (explosion) => {
           this.input.clear();
           this.state.pendingOutcome = {

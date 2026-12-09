@@ -108,6 +108,14 @@
       return { moved: false, reason: 'already_moving' };
     }
 
+    if (
+      state.limits &&
+      typeof state.limits.maxMoves === 'number' &&
+      state.movesUsed >= state.limits.maxMoves
+    ) {
+      return { moved: false, reason: 'move_limit_reached' };
+    }
+
     const targetCol = player.col + direction.dx;
     const targetRow = player.row + direction.dy;
 
@@ -120,6 +128,18 @@
 
     const bomb = getBombAt(state, targetCol, targetRow);
     if (bomb) {
+      if (
+        state.limits &&
+        typeof state.limits.maxPushes === 'number' &&
+        state.pushesUsed >= state.limits.maxPushes
+      ) {
+        return {
+          moved: false,
+          reason: 'push_limit_reached',
+          blockedBomb: bomb,
+        };
+      }
+
       const pushCheck = canPushBomb(state, config, bomb, direction.dx, direction.dy);
       if (!pushCheck.allowed) {
         return {

@@ -48,6 +48,7 @@
       levelRegistry,
       config.GAME.STORAGE_KEY
     );
+    const audio = BombSweep.AudioManager ? new BombSweep.AudioManager() : null;
     const state = new BombSweep.StateManager(config, levelRegistry);
     const renderer = new BombSweep.Renderer(canvas, stageElement, frameElement, config);
 
@@ -70,7 +71,7 @@
       },
     });
 
-    game = new BombSweep.Game({ config, state, input, renderer, progress });
+    game = new BombSweep.Game({ config, state, input, renderer, progress, audio });
 
     function updateSelectedLevelLabel() {
       const selectedId = progress.getSelectedLevelId();
@@ -294,6 +295,9 @@
     });
 
     startButton.addEventListener('click', () => {
+      if (audio) {
+        audio.unlock();
+      }
       game.startGame();
     });
 
@@ -346,6 +350,7 @@
 
     BombSweep.instance = game;
     BombSweep.progress = progress;
+    BombSweep.audio = audio;
   }
 
   if (document.readyState === 'loading') {

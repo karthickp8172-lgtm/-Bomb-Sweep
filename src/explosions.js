@@ -78,13 +78,14 @@
     return computeBlastPropagation(state, config, originCol, originRow, radius).cells;
   }
 
-  function applyObstacleDamage(state, config, blockedHits) {
+  function applyObstacleDamage(state, config, blockedHits, hooks = {}) {
     if (!config.EXPLOSION.DESTROY_CRATE_OBSTACLES || !state.obstacles) {
-      return [];
+      return { destroyed: [], damaged: [] };
     }
 
     const { FLOOR } = config.ARENA.TILE_TYPES;
     const destroyed = [];
+    const damaged = [];
 
     for (let i = 0; i < blockedHits.length; i += 1) {
       const hit = blockedHits[i];
@@ -100,6 +101,7 @@
 
       obstacle.hp -= 1;
       if (obstacle.hp <= 0) {
+        obstacle.hp = 0;
         obstacle.destroyed = true;
         state.arena.grid[hit.row][hit.col] = FLOOR;
         destroyed.push(obstacle);
@@ -109,14 +111,33 @@
             col: hit.col,
             row: hit.row,
             kind: obstacle.kind,
+            effectType: 'destroyed',
             elapsed: 0,
             duration: 0.45,
           });
         }
+        if (typeof hooks.onObstacleDestroyed === 'function') {
+          hooks.onObstacleDestroyed(obstacle);
+        }
+      } else {
+        damaged.push(obstacle);
+        if (Array.isArray(state.obstacleEffects)) {
+          state.obstacleEffects.push({
+            col: hit.col,
+            row: hit.row,
+            kind: obstacle.kind,
+            effectType: 'damaged',
+            elapsed: 0,
+            duration: 0.3,
+          });
+        }
+        if (typeof hooks.onObstacleDamaged === 'function') {
+          hooks.onObstacleDamaged(obstacle);
+        }
       }
     }
 
-    return destroyed;
+    return { destroyed, damaged };
   }
 
   function isChainReactionEnabled(state, config) {
@@ -151,7 +172,7 @@
     return false;
   }
 
-  function detonateBomb(state, config, initialBomb) {
+  function detonateBomb(state, config, initialBomb, hooks = {}) {
     if (!initialBomb || initialBomb.secured || initialBomb.detonated) {
       return [];
     }
@@ -184,7 +205,12 @@
 
       const radius = resolveBombBlastRadius(state, config, bomb);
       const propagation = computeBlastPropagation(state, config, bomb.col, bomb.row, radius);
-      const destroyedObstacles = applyObstacleDamage(state, config, propagation.blockedHits);
+      const obstacleResult = applyObstacleDamage(
+        state,
+        config,
+        propagation.blockedHits,
+        hooks
+      );
 
       const explosion = {
         id: `EXP-${bomb.id}-${state.explosions.length + createdExplosions.length + 1}`,
@@ -193,7 +219,8 @@
         originCol: bomb.col,
         originRow: bomb.row,
         cells: propagation.cells,
-        destroyedObstacles,
+        destroyedObstacles: obstacleResult.destroyed,
+        damagedObstacles: obstacleResult.damaged,
         damagedPlayer: false,
         elapsed: 0,
         duration: config.EXPLOSION.DURATION_SECONDS,
@@ -202,6 +229,10 @@
 
       state.explosions.push(explosion);
       createdExplosions.push(explosion);
+
+      if (typeof hooks.onExplosion === 'function') {
+        hooks.onExplosion(explosion);
+      }
 
       if (!chainEnabled) {
         continue;
@@ -313,7 +344,7 @@
           );
           if (inBlast) {
             other.chainTriggeredBy = explosion.sourceBombId;
-            detonateBomb(state, config, other);
+            detonateBomb(state, config, other, callbacks);
           }
         }
       }

@@ -89,11 +89,18 @@
           const kind = o.kind || 'crate';
           const destructible =
             typeof o.destructible === 'boolean' ? o.destructible : kind === 'crate';
+          const durability =
+            typeof o.durability === 'number'
+              ? o.durability
+              : typeof o.hp === 'number'
+                ? o.hp
+                : 1;
           return Object.freeze({
             col: o.col,
             row: o.row,
             kind,
             destructible,
+            durability: Math.max(1, Math.floor(durability)),
           });
         })
       ),
@@ -129,6 +136,10 @@
         timeSeconds: spec.limits.timeSeconds,
         maxMoves: spec.limits.maxMoves,
         maxPushes: spec.limits.maxPushes,
+        maxBombs:
+          typeof spec.limits.maxBombs === 'number'
+            ? spec.limits.maxBombs
+            : spec.bombs.length,
       }),
       objective: Object.freeze({
         title: (spec.objective && spec.objective.title) || `OBJECTIVE // ${spec.name.toUpperCase()}`,
@@ -399,12 +410,12 @@
         { col: 14, row: 10 },
       ],
       obstacles: [
-        { col: 5, row: 2, kind: 'crate' },
-        { col: 5, row: 9, kind: 'crate' },
-        { col: 8, row: 4, kind: 'crate' },
-        { col: 9, row: 4, kind: 'crate' },
-        { col: 8, row: 7, kind: 'crate' },
-        { col: 9, row: 7, kind: 'crate' },
+        { col: 5, row: 2, kind: 'crate', durability: 1 },
+        { col: 5, row: 9, kind: 'crate', durability: 1 },
+        { col: 8, row: 4, kind: 'crate', durability: 2 },
+        { col: 9, row: 4, kind: 'crate', durability: 2 },
+        { col: 8, row: 7, kind: 'crate', durability: 2 },
+        { col: 9, row: 7, kind: 'crate', durability: 2 },
       ],
       switches: [
         { id: 'S1', col: 2, row: 2, targetGateId: 'G1', mode: 'latch' },
@@ -454,6 +465,9 @@
     for (const o of level.obstacles || []) {
       if (!inBounds(o.col, o.row)) {
         errors.push(`Obstacle out of bounds (${o.col},${o.row}) on level ${level.id}`);
+      }
+      if (o.destructible && (!Number.isFinite(o.durability) || o.durability < 1)) {
+        errors.push(`Invalid obstacle durability at (${o.col},${o.row}) on level ${level.id}`);
       }
       blockedSet.add(key(o.col, o.row));
     }

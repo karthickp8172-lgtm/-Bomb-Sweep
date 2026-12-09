@@ -148,12 +148,14 @@
       this.obstacles = {};
       for (let i = 0; i < level.obstacles.length; i += 1) {
         const obs = level.obstacles[i];
+        const maxHp = typeof obs.durability === 'number' ? obs.durability : 1;
         this.obstacles[`${obs.col},${obs.row}`] = {
           col: obs.col,
           row: obs.row,
           kind: obs.kind || 'crate',
           destructible: obs.destructible !== false,
-          hp: 1,
+          hp: maxHp,
+          maxHp,
           destroyed: false,
         };
       }
@@ -308,6 +310,16 @@
 
     getTotalBombs() {
       return this.bombs.length;
+    }
+
+    getRemainingBombsCount() {
+      let remaining = 0;
+      for (let i = 0; i < this.bombs.length; i += 1) {
+        if (!this.bombs[i].secured && !this.bombs[i].detonated) {
+          remaining += 1;
+        }
+      }
+      return remaining;
     }
 
     isTitle() {
