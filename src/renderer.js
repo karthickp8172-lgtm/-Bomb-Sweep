@@ -851,23 +851,77 @@
         44
       );
 
-      // Center: Level Title & Controls Hint
+      // Center: Level Title, All Bomb Countdowns & Controls Hint
+      const centerX = LOGICAL_WIDTH / 2 + 64;
       ctx.textAlign = 'center';
-      ctx.font = 'bold 16px "Courier New", monospace';
+      ctx.font = 'bold 15px "Courier New", monospace';
       ctx.fillStyle = palette.HUD_VALUE;
       const statusPrefix = state.isPaused() ? '[PAUSED] ' : '';
       ctx.fillText(
         `${statusPrefix}${level.code} // ${level.name.toUpperCase()} [${level.difficulty}]`,
-        LOGICAL_WIDTH / 2 + 56,
-        13
+        centerX,
+        7
       );
 
-      ctx.font = '11px "Courier New", monospace';
+      // Live per-bomb countdown pills
+      const bombs = state.bombs || [];
+      if (bombs.length > 0) {
+        const pillW = 64;
+        const pillH = 16;
+        const pillGap = 8;
+        const totalPillsW = bombs.length * pillW + (bombs.length - 1) * pillGap;
+        const startPillX = centerX - totalPillsW / 2;
+        const pillY = 26;
+        const { WARNING_THRESHOLD_SECONDS, CRITICAL_THRESHOLD_SECONDS } =
+          this.config.BOMB;
+
+        ctx.font = 'bold 11px "Courier New", monospace';
+        ctx.textBaseline = 'middle';
+
+        for (let i = 0; i < bombs.length; i += 1) {
+          const b = bombs[i];
+          const px = startPillX + i * (pillW + pillGap);
+
+          let borderColor = palette.HUD_BORDER;
+          let textColor = palette.BOMB_FUSE_NORMAL;
+          let label = `${b.id}:${Math.ceil(b.fuseRemaining)}s`;
+
+          if (b.secured) {
+            borderColor = palette.BOMB_SECURED;
+            textColor = palette.BOMB_SECURED;
+            label = `${b.id}:OK`;
+          } else if (b.detonated) {
+            borderColor = palette.ACCENT_RED;
+            textColor = palette.ACCENT_RED;
+            label = `${b.id}:!!`;
+          } else if (!b.fuseActive) {
+            borderColor = palette.BOMB_FUSE_INACTIVE;
+            textColor = palette.BOMB_FUSE_INACTIVE;
+          } else if (b.fuseRemaining <= CRITICAL_THRESHOLD_SECONDS) {
+            borderColor = palette.BOMB_FUSE_URGENT;
+            textColor = '#fecaca';
+          } else if (b.fuseRemaining <= WARNING_THRESHOLD_SECONDS) {
+            borderColor = palette.BOMB_FUSE_WARN;
+            textColor = palette.BOMB_FUSE_WARN;
+          }
+
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(px, pillY, pillW, pillH);
+          ctx.strokeStyle = borderColor;
+          ctx.lineWidth = 1.25;
+          ctx.strokeRect(px, pillY, pillW, pillH);
+          ctx.fillStyle = textColor;
+          ctx.fillText(label, px + pillW / 2, pillY + pillH / 2 + 0.5);
+        }
+      }
+
+      ctx.textBaseline = 'top';
+      ctx.font = '10px "Courier New", monospace';
       ctx.fillStyle = palette.HUD_LABEL;
       ctx.fillText(
         '[WASD/ARROWS] MOVE • [P/SPACE] PAUSE • [R] RESTART • [ESC] TITLE',
-        LOGICAL_WIDTH / 2 + 56,
-        37
+        centerX,
+        46
       );
 
       // Right: TIMER
