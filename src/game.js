@@ -519,6 +519,7 @@
         progressResult = this.progress.completeLevel(this.state.currentLevelId, {
           score: this.state.score,
           timeRemaining: this.state.timeRemaining,
+          completionTime: this.state.elapsedTime,
         });
       }
 
@@ -527,6 +528,7 @@
         levelName: level.name,
         score: this.state.score,
         timeRemaining: this.state.timeRemaining,
+        completionTime: this.state.elapsedTime,
         timeBonus,
         resourceBonus,
         movesUsed: this.state.movesUsed,

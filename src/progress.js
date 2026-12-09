@@ -9,8 +9,25 @@
       completedLevelIds: [],
       bestScores: {},
       bestTimes: {},
+      bestTimeRemaining: {},
       selectedLevelId: firstLevelId,
     };
+  }
+
+  function sanitizeNumericMap(rawMap, validIds) {
+    const clean = {};
+    if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) {
+      return clean;
+    }
+    const keys = Object.keys(rawMap);
+    for (let i = 0; i < keys.length; i += 1) {
+      const id = Number(keys[i]);
+      const val = rawMap[keys[i]];
+      if (validIds.has(id) && typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+        clean[id] = val;
+      }
+    }
+    return clean;
   }
 
   class ProgressManager {
@@ -32,6 +49,31 @@
       return null;
     }
 
+    deriveUnlockedIds(completedIds) {
+      const levels = this.levelRegistry.getAll();
+      const completedSet = new Set(completedIds);
+      const unlocked = [];
+
+      for (let i = 0; i < levels.length; i += 1) {
+        const lvl = levels[i];
+        if (i === 0) {
+          unlocked.push(lvl.id);
+        } else {
+          const prevLevel = levels[i - 1];
+          if (completedSet.has(prevLevel.id)) {
+            unlocked.push(lvl.id);
+          } else {
+            break;
+          }
+        }
+      }
+
+      if (unlocked.length === 0 && levels.length > 0) {
+        unlocked.push(levels[0].id);
+      }
+      return unlocked;
+    }
+
     load() {
       const fallback = createDefaultProgress(this.firstLevelId);
       const storage = this.getStorage();
@@ -45,35 +87,38 @@
           return fallback;
         }
         const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object') {
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           return fallback;
         }
 
-        const validIds = new Set(this.levelRegistry.getAll().map((lvl) => lvl.id));
-
-        const unlocked = Array.isArray(parsed.unlockedLevelIds)
-          ? parsed.unlockedLevelIds.filter((id) => validIds.has(id))
-          : [];
-        if (!unlocked.includes(this.firstLevelId)) {
-          unlocked.unshift(this.firstLevelId);
-        }
+        const levels = this.levelRegistry.getAll();
+        const validIds = new Set(levels.map((lvl) => lvl.id));
 
         const completed = Array.isArray(parsed.completedLevelIds)
-          ? parsed.completedLevelIds.filter((id) => validIds.has(id))
+          ? Array.from(
+              new Set(
+                parsed.completedLevelIds
+                  .map((id) => Number(id))
+                  .filter((id) => validIds.has(id))
+              )
+            ).sort((a, b) => a - b)
           : [];
 
+        // Enforce prerequisite-based unlocking so tampered/partial saves stay valid
+        const unlocked = this.deriveUnlockedIds(completed);
+
+        const parsedSelected = Number(parsed.selectedLevelId);
         const selectedLevelId =
-          validIds.has(parsed.selectedLevelId) && unlocked.includes(parsed.selectedLevelId)
-            ? parsed.selectedLevelId
+          validIds.has(parsedSelected) && unlocked.includes(parsedSelected)
+            ? parsedSelected
             : unlocked[unlocked.length - 1] || this.firstLevelId;
 
         return {
-          unlockedLevelIds: Array.from(new Set(unlocked)).sort((a, b) => a - b),
-          completedLevelIds: Array.from(new Set(completed)).sort((a, b) => a - b),
-          bestScores:
-            parsed.bestScores && typeof parsed.bestScores === 'object' ? { ...parsed.bestScores } : {},
-          bestTimes:
-            parsed.bestTimes && typeof parsed.bestTimes === 'object' ? { ...parsed.bestTimes } : {},
+          unlockedLevelIds: unlocked,
+          completedLevelIds: completed,
+          bestScores: sanitizeNumericMap(parsed.bestScores, validIds),
+          bestTimes: sanitizeNumericMap(parsed.bestTimes, validIds),
+          bestTimeRemaining: sanitizeNumericMap(parsed.bestTimeRemaining, validIds),
           selectedLevelId,
         };
       } catch (_err) {
@@ -102,6 +147,15 @@
       return this.data.completedLevelIds.includes(levelId);
     }
 
+    getPrerequisiteLevel(levelId) {
+      const levels = this.levelRegistry.getAll();
+      const idx = levels.findIndex((lvl) => lvl.id === levelId);
+      if (idx <= 0) {
+        return null;
+      }
+      return levels[idx - 1];
+    }
+
     getSelectedLevelId() {
       return this.isUnlocked(this.data.selectedLevelId)
         ? this.data.selectedLevelId
@@ -127,9 +181,22 @@
         : null;
     }
 
-    completeLevel(levelId, { score = 0, timeRemaining = 0 } = {}) {
+    getBestTimeRemaining(levelId) {
+      return typeof this.data.bestTimeRemaining[levelId] === 'number'
+        ? this.data.bestTimeRemaining[levelId]
+        : null;
+    }
+
+    completeLevel(
+      levelId,
+      { score = 0, timeRemaining = 0, completionTime = null } = {}
+    ) {
       if (!this.isUnlocked(levelId)) {
-        this.data.unlockedLevelIds.push(levelId);
+        return {
+          completedLevelId: levelId,
+          newlyUnlockedLevelId: null,
+          rejected: true,
+        };
       }
 
       if (!this.isCompleted(levelId)) {
@@ -142,16 +209,26 @@
         this.data.bestScores[levelId] = score;
       }
 
-      const prevBestTime = this.data.bestTimes[levelId];
-      if (typeof prevBestTime !== 'number' || timeRemaining > prevBestTime) {
-        this.data.bestTimes[levelId] = Math.round(timeRemaining);
+      if (typeof completionTime === 'number' && Number.isFinite(completionTime) && completionTime >= 0) {
+        const roundedElapsed = Math.round(completionTime * 10) / 10;
+        const prevBestTime = this.data.bestTimes[levelId];
+        if (typeof prevBestTime !== 'number' || roundedElapsed < prevBestTime) {
+          this.data.bestTimes[levelId] = roundedElapsed;
+        }
       }
+
+      const roundedRemaining = Math.max(0, Math.round(timeRemaining));
+      const prevBestRemaining = this.data.bestTimeRemaining[levelId];
+      if (typeof prevBestRemaining !== 'number' || roundedRemaining > prevBestRemaining) {
+        this.data.bestTimeRemaining[levelId] = roundedRemaining;
+      }
+
+      const prevUnlocked = new Set(this.data.unlockedLevelIds);
+      this.data.unlockedLevelIds = this.deriveUnlockedIds(this.data.completedLevelIds);
 
       let newlyUnlockedLevelId = null;
       const nextLevel = this.levelRegistry.getNextLevel(levelId);
-      if (nextLevel && !this.isUnlocked(nextLevel.id)) {
-        this.data.unlockedLevelIds.push(nextLevel.id);
-        this.data.unlockedLevelIds.sort((a, b) => a - b);
+      if (nextLevel && this.isUnlocked(nextLevel.id) && !prevUnlocked.has(nextLevel.id)) {
         newlyUnlockedLevelId = nextLevel.id;
       }
 
@@ -166,6 +243,7 @@
       return {
         completedLevelId: levelId,
         newlyUnlockedLevelId,
+        rejected: false,
       };
     }
 

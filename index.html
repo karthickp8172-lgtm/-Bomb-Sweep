@@ -76,16 +76,33 @@
             <div id="level-grid" class="level-grid" role="list"></div>
 
             <div class="panel-footer">
-              <button id="reset-progress-btn" class="danger-outline-btn" type="button">
-                Reset Progress
-              </button>
-              <button id="back-to-title-btn" class="secondary-btn" type="button">
-                Back to Title
-              </button>
+              <div class="reset-group">
+                <button id="reset-progress-btn" class="danger-outline-btn" type="button">
+                  Reset Progress
+                </button>
+                <button id="cancel-reset-btn" class="secondary-btn is-hidden" type="button">
+                  Cancel
+                </button>
+              </div>
+              <div class="footer-actions">
+                <button id="launch-selected-btn" class="start-btn" type="button">
+                  Play Active
+                </button>
+                <button id="back-to-title-btn" class="secondary-btn" type="button">
+                  Return to Menu
+                </button>
+              </div>
             </div>
           </div>
 
           <div class="hazard-strip" aria-hidden="true"></div>
+        </div>
+
+        <!-- Sector Entry Transition Banner -->
+        <div id="level-transition" class="level-transition is-hidden" aria-live="polite">
+          <p id="transition-badge" class="arcade-badge">SECTOR DEPLOYMENT</p>
+          <p id="transition-title" class="transition-title"></p>
+          <p id="transition-meta" class="transition-meta"></p>
         </div>
 
         <!-- Level Complete / Failed Overlay -->

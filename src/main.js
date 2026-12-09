@@ -3,6 +3,16 @@
 
   const BombSweep = global.BombSweep || (global.BombSweep = {});
 
+  function formatCompletionSeconds(seconds) {
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds)) {
+      return '--';
+    }
+    const whole = Math.floor(seconds);
+    const mins = Math.floor(whole / 60);
+    const secs = (seconds - mins * 60).toFixed(1).padStart(4, '0');
+    return mins > 0 ? `${mins}m ${secs}s` : `${seconds.toFixed(1)}s`;
+  }
+
   function bootstrap() {
     const canvas = document.getElementById('game-canvas');
     const stageElement = document.getElementById('canvas-stage');
@@ -17,7 +27,13 @@
     const levelGrid = document.getElementById('level-grid');
     const progressSummary = document.getElementById('progress-summary');
     const resetProgressButton = document.getElementById('reset-progress-btn');
+    const cancelResetButton = document.getElementById('cancel-reset-btn');
+    const launchSelectedButton = document.getElementById('launch-selected-btn');
     const backToTitleButton = document.getElementById('back-to-title-btn');
+
+    const levelTransition = document.getElementById('level-transition');
+    const transitionTitle = document.getElementById('transition-title');
+    const transitionMeta = document.getElementById('transition-meta');
 
     const levelResultScreen = document.getElementById('level-result-screen');
     const resultBadge = document.getElementById('result-badge');
@@ -53,6 +69,9 @@
     const renderer = new BombSweep.Renderer(canvas, stageElement, frameElement, config);
 
     let game = null;
+    let transitionTimerId = null;
+    let resetArmed = false;
+
     const input = new BombSweep.InputHandler(config, {
       onTogglePause: () => {
         if (game) {
@@ -73,6 +92,53 @@
 
     game = new BombSweep.Game({ config, state, input, renderer, progress, audio });
 
+    function disarmResetConfirmation() {
+      resetArmed = false;
+      if (resetProgressButton) {
+        resetProgressButton.textContent = 'Reset Progress';
+        resetProgressButton.classList.remove('is-armed');
+      }
+      if (cancelResetButton) {
+        cancelResetButton.classList.add('is-hidden');
+      }
+    }
+
+    function showLevelTransition(levelConfig) {
+      if (!levelTransition || !transitionTitle || !transitionMeta || !levelConfig) {
+        return;
+      }
+      if (transitionTimerId !== null) {
+        global.clearTimeout(transitionTimerId);
+        transitionTimerId = null;
+      }
+      transitionTitle.textContent = `${levelConfig.code} // ${levelConfig.name.toUpperCase()}`;
+      transitionMeta.textContent = `${levelConfig.difficulty} • ${levelConfig.bombs.length} BOMBS • ${levelConfig.limits.timeSeconds}s`;
+
+      // Restart CSS animation cleanly
+      levelTransition.classList.remove('is-hidden');
+      levelTransition.style.animation = 'none';
+      void levelTransition.offsetWidth;
+      levelTransition.style.animation = '';
+
+      transitionTimerId = global.setTimeout(() => {
+        levelTransition.classList.add('is-hidden');
+        transitionTimerId = null;
+      }, 1100);
+    }
+
+    function launchLevelWithTransition(levelId) {
+      if (audio) {
+        audio.unlock();
+      }
+      const targetId =
+        typeof levelId === 'number' ? levelId : progress.getSelectedLevelId();
+      const started = game.startGame(targetId);
+      if (started) {
+        showLevelTransition(state.currentLevelConfig);
+      }
+      return started;
+    }
+
     function updateSelectedLevelLabel() {
       const selectedId = progress.getSelectedLevelId();
       const level = levelRegistry.getById(selectedId) || levelRegistry.getFirstLevel();
@@ -84,7 +150,7 @@
     function renderLevelSelectGrid() {
       const summary = progress.getSummary();
       if (progressSummary) {
-        progressSummary.textContent = `${summary.completedCount} / ${summary.total} COMPLETED`;
+        progressSummary.textContent = `${summary.completedCount} / ${summary.total} COMPLETED (${summary.unlockedCount} UNLOCKED)`;
       }
 
       const selectedId = progress.getSelectedLevelId();
@@ -96,13 +162,22 @@
         const unlocked = progress.isUnlocked(level.id);
         const completed = progress.isCompleted(level.id);
         const bestScore = progress.getBestScore(level.id);
+        const bestTime = progress.getBestTime(level.id);
         const isSelected = level.id === selectedId;
+        const prereq = progress.getPrerequisiteLevel(level.id);
 
         const card = document.createElement('article');
         card.className = 'level-card';
         card.setAttribute('role', 'listitem');
-        if (!unlocked) {
+        card.dataset.levelId = String(level.id);
+
+        if (unlocked) {
+          card.classList.add('is-unlocked');
+        } else {
           card.classList.add('is-locked');
+        }
+        if (completed) {
+          card.classList.add('is-completed');
         }
         if (isSelected && unlocked) {
           card.classList.add('is-selected');
@@ -111,25 +186,46 @@
         const top = document.createElement('div');
         top.className = 'level-card-top';
 
+        const leftBadges = document.createElement('div');
+        leftBadges.className = 'level-badges';
+
         const codeSpan = document.createElement('span');
         codeSpan.className = 'level-code';
-        codeSpan.textContent = `${level.code} • ${level.difficulty}`;
+        codeSpan.textContent = level.code;
 
-        const pill = document.createElement('span');
-        pill.className = 'level-status-pill';
-        if (completed) {
-          pill.classList.add('is-completed');
-          pill.textContent = 'COMPLETED';
-        } else if (unlocked) {
-          pill.classList.add('is-unlocked');
-          pill.textContent = 'UNLOCKED';
-        } else {
-          pill.classList.add('is-locked');
-          pill.textContent = 'LOCKED';
+        const diffBadge = document.createElement('span');
+        diffBadge.className = `level-difficulty is-${level.difficulty.toLowerCase()}`;
+        diffBadge.textContent = level.difficulty;
+
+        leftBadges.appendChild(codeSpan);
+        leftBadges.appendChild(diffBadge);
+
+        const rightBadges = document.createElement('div');
+        rightBadges.className = 'level-badges';
+
+        if (isSelected && unlocked) {
+          const activePill = document.createElement('span');
+          activePill.className = 'level-status-pill is-active';
+          activePill.textContent = 'ACTIVE';
+          rightBadges.appendChild(activePill);
         }
 
-        top.appendChild(codeSpan);
-        top.appendChild(pill);
+        const statusPill = document.createElement('span');
+        statusPill.className = 'level-status-pill';
+        if (completed) {
+          statusPill.classList.add('is-completed');
+          statusPill.textContent = '✓ COMPLETED';
+        } else if (unlocked) {
+          statusPill.classList.add('is-unlocked');
+          statusPill.textContent = 'UNLOCKED';
+        } else {
+          statusPill.classList.add('is-locked');
+          statusPill.textContent = 'LOCKED';
+        }
+        rightBadges.appendChild(statusPill);
+
+        top.appendChild(leftBadges);
+        top.appendChild(rightBadges);
 
         const titleEl = document.createElement('h3');
         titleEl.className = 'level-name';
@@ -138,28 +234,51 @@
         const metaEl = document.createElement('p');
         metaEl.className = 'level-meta';
         const switchesText =
-          level.switches.length > 0 ? ` • ${level.switches.length} Switch` : '';
-        metaEl.textContent = `${level.grid.cols}x${level.grid.rows} • ${level.bombs.length} Bombs • ${level.limits.timeSeconds}s${switchesText}`;
+          level.switches.length > 0 ? ` • ${level.switches.length} Switches` : '';
+        const hazardsText =
+          level.hazards.length > 0 ? ` • ${level.hazards.length} Hazards` : '';
+        metaEl.textContent = `${level.grid.cols}x${level.grid.rows} • ${level.bombs.length} Bombs • ${level.limits.timeSeconds}s${switchesText}${hazardsText}`;
 
         const descEl = document.createElement('p');
         descEl.className = 'level-desc';
-        descEl.textContent = level.description;
+        descEl.textContent = unlocked
+          ? level.description
+          : prereq
+            ? `Complete ${prereq.code} (${prereq.name}) to unlock.`
+            : level.description;
 
         const bottom = document.createElement('div');
         bottom.className = 'level-card-bottom';
 
         const bestEl = document.createElement('span');
         bestEl.className = 'level-best';
-        bestEl.textContent = bestScore > 0 ? `BEST: ${bestScore}` : 'BEST: ---';
+        if (completed) {
+          bestEl.textContent = `BEST: ${bestScore} PTS • ${formatCompletionSeconds(bestTime)}`;
+        } else if (unlocked) {
+          bestEl.textContent = 'BEST: NOT CLEARED';
+        } else {
+          bestEl.textContent = 'LOCKED SECTOR';
+        }
 
         const playBtn = document.createElement('button');
         playBtn.type = 'button';
         playBtn.className = 'level-play-btn';
         playBtn.disabled = !unlocked;
         playBtn.textContent = completed ? 'Replay' : unlocked ? 'Play' : 'Locked';
-        playBtn.addEventListener('click', () => {
-          game.startGame(level.id);
+        playBtn.addEventListener('click', (event) => {
+          event.stopPropagation();
+          launchLevelWithTransition(level.id);
         });
+
+        if (unlocked) {
+          card.addEventListener('click', () => {
+            progress.setSelectedLevelId(level.id);
+            state.loadLevel(level.id);
+            game.render();
+            renderLevelSelectGrid();
+            updateSelectedLevelLabel();
+          });
+        }
 
         bottom.appendChild(bestEl);
         bottom.appendChild(playBtn);
@@ -171,6 +290,13 @@
         card.appendChild(bottom);
 
         levelGrid.appendChild(card);
+      }
+
+      if (launchSelectedButton) {
+        const activeLevel = levelRegistry.getById(selectedId);
+        launchSelectedButton.textContent = activeLevel
+          ? `Play ${activeLevel.code}`
+          : 'Play Active';
       }
     }
 
@@ -218,8 +344,8 @@
             <span class="result-stat-value">${summary.score || 0}</span>
           </div>
           <div class="result-stat-item">
-            <span class="result-stat-label">TIME LEFT</span>
-            <span class="result-stat-value">${Math.ceil(summary.timeRemaining || 0)}s</span>
+            <span class="result-stat-label">CLEAR TIME / LEFT</span>
+            <span class="result-stat-value">${formatCompletionSeconds(summary.completionTime)} / ${Math.ceil(summary.timeRemaining || 0)}s</span>
           </div>
           <div class="result-stat-item">
             <span class="result-stat-label">MOVES USED</span>
@@ -233,7 +359,7 @@
           ${bonusRow}
         `;
 
-        resultNextButton.textContent = 'Continue';
+        resultNextButton.textContent = summary.hasNextLevel ? 'Continue' : 'Level Select';
         resultNextButton.classList.remove('is-hidden');
         resultRetryButton.textContent = 'Replay Level';
       } else if (mode === BombSweep.GAME_MODES.GAME_OVER) {
@@ -288,6 +414,10 @@
           mode !== MODES.GAME_OVER
       );
 
+      if (mode !== MODES.LEVEL_SELECT) {
+        disarmResetConfirmation();
+      }
+
       if (mode === MODES.TITLE) {
         updateSelectedLevelLabel();
         startButton.focus();
@@ -299,7 +429,11 @@
         renderLevelSelectGrid();
       }
 
-      if (mode === MODES.LEVEL_COMPLETE || mode === MODES.LEVEL_FAILED) {
+      if (
+        mode === MODES.LEVEL_COMPLETE ||
+        mode === MODES.LEVEL_FAILED ||
+        mode === MODES.GAME_OVER
+      ) {
         renderResultOverlay(mode);
       }
     }
@@ -309,10 +443,7 @@
     });
 
     startButton.addEventListener('click', () => {
-      if (audio) {
-        audio.unlock();
-      }
-      game.startGame();
+      launchLevelWithTransition();
     });
 
     levelSelectButton.addEventListener('click', () => {
@@ -323,15 +454,44 @@
       game.returnToTitle();
     });
 
+    if (launchSelectedButton) {
+      launchSelectedButton.addEventListener('click', () => {
+        launchLevelWithTransition(progress.getSelectedLevelId());
+      });
+    }
+
     resetProgressButton.addEventListener('click', () => {
+      if (!resetArmed) {
+        resetArmed = true;
+        resetProgressButton.textContent = 'Confirm Reset?';
+        resetProgressButton.classList.add('is-armed');
+        if (cancelResetButton) {
+          cancelResetButton.classList.remove('is-hidden');
+        }
+        return;
+      }
+
+      disarmResetConfirmation();
       progress.resetProgress();
       state.loadLevel(progress.getSelectedLevelId());
+      game.render();
       renderLevelSelectGrid();
       updateSelectedLevelLabel();
     });
 
+    if (cancelResetButton) {
+      cancelResetButton.addEventListener('click', () => {
+        disarmResetConfirmation();
+      });
+    }
+
     resultNextButton.addEventListener('click', () => {
-      game.nextLevel();
+      const next = levelRegistry.getNextLevel(state.currentLevelId);
+      if (next) {
+        launchLevelWithTransition(next.id);
+      } else {
+        game.openLevelSelect();
+      }
     });
 
     resultRetryButton.addEventListener('click', () => {
@@ -354,6 +514,9 @@
     window.addEventListener('resize', handleResize);
     window.addEventListener('beforeunload', () => {
       window.removeEventListener('resize', handleResize);
+      if (transitionTimerId !== null) {
+        global.clearTimeout(transitionTimerId);
+      }
       game.destroy();
     });
 
