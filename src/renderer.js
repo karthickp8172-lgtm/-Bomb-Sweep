@@ -634,22 +634,40 @@
       ctx.fillStyle = palette.HUD_SCORE;
       ctx.fillText(formatScore(state.score), 20, 24);
 
-      // Left-Center: Bombs Secured & Move Limit
-      ctx.font = 'bold 12px "Courier New", monospace';
+      // Left-Center: Bombs Secured & Remaining Resource Budget
+      const movesLeft = Math.max(0, state.limits.maxMoves - state.movesUsed);
+      const pushesLeft = Math.max(0, state.limits.maxPushes - state.pushesUsed);
+
+      ctx.font = 'bold 11px "Courier New", monospace';
       ctx.fillStyle = palette.HUD_VALUE;
       ctx.fillText(
-        `BOMBS ${state.getSecuredCount()}/${state.getTotalBombs()}`,
-        142,
-        14
+        `BOMBS  ${state.getSecuredCount()}/${state.getTotalBombs()}`,
+        134,
+        10
       );
+
       ctx.fillStyle =
-        state.movesUsed > state.limits.maxMoves * 0.85
-          ? palette.HUD_TIME_WARN
-          : palette.HUD_LABEL;
+        movesLeft <= Math.ceil(state.limits.maxMoves * 0.1)
+          ? palette.HUD_TIME_CRITICAL
+          : movesLeft <= Math.ceil(state.limits.maxMoves * 0.25)
+            ? palette.HUD_TIME_WARN
+            : palette.HUD_VALUE;
       ctx.fillText(
-        `MOVES ${state.movesUsed}/${state.limits.maxMoves}`,
-        142,
-        34
+        `MOVES  ${movesLeft}/${state.limits.maxMoves}`,
+        134,
+        27
+      );
+
+      ctx.fillStyle =
+        pushesLeft <= Math.ceil(state.limits.maxPushes * 0.1)
+          ? palette.HUD_TIME_CRITICAL
+          : pushesLeft <= Math.ceil(state.limits.maxPushes * 0.25)
+            ? palette.HUD_TIME_WARN
+            : palette.HUD_LABEL;
+      ctx.fillText(
+        `PUSHES ${pushesLeft}/${state.limits.maxPushes}`,
+        134,
+        44
       );
 
       // Center: Level Title & Controls Hint
@@ -659,7 +677,7 @@
       const statusPrefix = state.isPaused() ? '[PAUSED] ' : '';
       ctx.fillText(
         `${statusPrefix}${level.code} // ${level.name.toUpperCase()} [${level.difficulty}]`,
-        LOGICAL_WIDTH / 2 + 28,
+        LOGICAL_WIDTH / 2 + 56,
         13
       );
 
@@ -667,7 +685,7 @@
       ctx.fillStyle = palette.HUD_LABEL;
       ctx.fillText(
         '[WASD/ARROWS] MOVE • [P/SPACE] PAUSE • [R] RESTART • [ESC] TITLE',
-        LOGICAL_WIDTH / 2 + 28,
+        LOGICAL_WIDTH / 2 + 56,
         37
       );
 

@@ -272,49 +272,97 @@
       }
 
       const player = this.state.player;
+      let safeZoneActivated = false;
 
       for (let i = 0; i < switches.length; i += 1) {
         const sw = switches[i];
 
-        let triggered =
+        let occupied =
           !player.isMoving && player.col === sw.col && player.row === sw.row;
 
-        if (!triggered) {
+        if (!occupied) {
           for (let b = 0; b < this.state.bombs.length; b += 1) {
             const bomb = this.state.bombs[b];
-            if (!bomb.isMoving && bomb.col === sw.col && bomb.row === sw.row) {
-              triggered = true;
+            if (
+              !bomb.detonated &&
+              !bomb.isMoving &&
+              bomb.col === sw.col &&
+              bomb.row === sw.row
+            ) {
+              occupied = true;
               break;
             }
           }
         }
 
-        if (triggered && !sw.activated) {
+        const entered = occupied && !sw.isPressed;
+        const exited = !occupied && sw.isPressed;
+        sw.isPressed = occupied;
+
+        if (sw.mode === 'toggle') {
+          if (entered) {
+            sw.activated = !sw.activated;
+            this.toggleSwitchTargets(sw);
+            if (sw.targetSafeZoneId && sw.activated) {
+              safeZoneActivated = true;
+            }
+          }
+        } else if (sw.mode === 'hold') {
+          if (entered) {
+            sw.activated = true;
+            this.applySwitchTargets(sw, true);
+            if (sw.targetSafeZoneId) {
+              safeZoneActivated = true;
+            }
+          } else if (exited) {
+            sw.activated = false;
+            this.applySwitchTargets(sw, false);
+          }
+        } else if (entered && !sw.activated) {
           sw.activated = true;
-          if (sw.targetGateId) {
-            this.setGateState(sw.targetGateId, true);
-          }
-          if (sw.targetSafeZoneId && BombSweep.SafeZoneSystem) {
-            BombSweep.SafeZoneSystem.setSafeZoneActive(
-              this.state,
-              sw.targetSafeZoneId,
-              true
-            );
-            this.updateSafeZones();
-          }
-        } else if (!triggered && sw.mode === 'hold' && sw.activated) {
-          sw.activated = false;
-          if (sw.targetGateId) {
-            this.setGateState(sw.targetGateId, false);
-          }
-          if (sw.targetSafeZoneId && BombSweep.SafeZoneSystem) {
-            BombSweep.SafeZoneSystem.setSafeZoneActive(
-              this.state,
-              sw.targetSafeZoneId,
-              false
-            );
+          this.applySwitchTargets(sw, true);
+          if (sw.targetSafeZoneId) {
+            safeZoneActivated = true;
           }
         }
+      }
+
+      if (safeZoneActivated) {
+        this.updateSafeZones();
+      }
+    }
+
+    toggleSwitchTargets(sw) {
+      const gateIds = sw.targetGateIds || [];
+      for (let i = 0; i < this.state.gates.length; i += 1) {
+        const gate = this.state.gates[i];
+        if (gateIds.includes(gate.id)) {
+          gate.isOpen = !gate.isOpen;
+        }
+      }
+      if (sw.targetSafeZoneId && BombSweep.SafeZoneSystem) {
+        BombSweep.SafeZoneSystem.setSafeZoneActive(
+          this.state,
+          sw.targetSafeZoneId,
+          sw.activated
+        );
+      }
+    }
+
+    applySwitchTargets(sw, active) {
+      const gateIds = sw.targetGateIds || [];
+      for (let i = 0; i < this.state.gates.length; i += 1) {
+        const gate = this.state.gates[i];
+        if (gateIds.includes(gate.id)) {
+          gate.isOpen = active ? !gate.initiallyOpen : gate.initiallyOpen;
+        }
+      }
+      if (sw.targetSafeZoneId && BombSweep.SafeZoneSystem) {
+        BombSweep.SafeZoneSystem.setSafeZoneActive(
+          this.state,
+          sw.targetSafeZoneId,
+          active
+        );
       }
     }
 

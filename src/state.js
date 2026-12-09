@@ -239,8 +239,14 @@
         col: sw.col,
         row: sw.row,
         targetGateId: sw.targetGateId || null,
+        targetGateIds: Array.isArray(sw.targetGateIds)
+          ? [...sw.targetGateIds]
+          : sw.targetGateId
+            ? [sw.targetGateId]
+            : [],
         targetSafeZoneId: sw.targetSafeZoneId || null,
         mode: sw.mode,
+        isPressed: false,
         activated: false,
         x: arena.offsetX + sw.col * tileSize,
         y: arena.offsetY + sw.row * tileSize,
@@ -252,6 +258,7 @@
         id: gate.id,
         col: gate.col,
         row: gate.row,
+        initiallyOpen: Boolean(gate.initiallyOpen),
         isOpen: Boolean(gate.initiallyOpen),
         x: arena.offsetX + gate.col * tileSize,
         y: arena.offsetY + gate.row * tileSize,

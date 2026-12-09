@@ -98,16 +98,22 @@
         })
       ),
       switches: Object.freeze(
-        (spec.switches || []).map((sw) =>
-          Object.freeze({
+        (spec.switches || []).map((sw) => {
+          const gateList = Array.isArray(sw.targetGateIds)
+            ? [...sw.targetGateIds]
+            : sw.targetGateId
+              ? [sw.targetGateId]
+              : [];
+          return Object.freeze({
             id: sw.id,
             col: sw.col,
             row: sw.row,
-            targetGateId: sw.targetGateId || null,
+            targetGateId: sw.targetGateId || gateList[0] || null,
+            targetGateIds: Object.freeze(gateList),
             targetSafeZoneId: sw.targetSafeZoneId || null,
             mode: sw.mode || 'latch',
-          })
-        )
+          });
+        })
       ),
       gates: Object.freeze(
         (spec.gates || []).map((gate) =>
@@ -205,36 +211,75 @@
 
     defineLevel({
       id: 2,
-      name: 'Split Corridor',
-      difficulty: 'EASY',
-      description: 'Route bombs through the dual bulkhead passages without blocking lanes.',
+      name: 'Switch & Survive',
+      difficulty: 'MEDIUM',
+      description: 'Toggle floor switches to unlock bulkhead gates under a strict move budget.',
+      blastRadius: 1,
       grid: { cols: 16, rows: 10, tileSize: 48 },
       playerSpawn: { col: 2, row: 4, facing: 'right' },
       bombs: [
-        { id: 'B1', col: 5, row: 2, fuseDuration: 30, type: 'standard' },
-        { id: 'B2', col: 5, row: 7, fuseDuration: 34, type: 'standard' },
-        { id: 'B3', col: 9, row: 5, fuseDuration: 38, type: 'standard' },
+        {
+          id: 'B1',
+          col: 6,
+          row: 3,
+          fuseDuration: 26,
+          fuseRule: 'on_spawn',
+          blastRadius: 1,
+          type: 'standard',
+        },
+        {
+          id: 'B2',
+          col: 6,
+          row: 6,
+          fuseDuration: 30,
+          fuseRule: 'on_spawn',
+          blastRadius: 1,
+          type: 'standard',
+        },
       ],
       safeZones: [
-        { id: 'Z1', col: 14, row: 2, label: 'SAFE A' },
-        { id: 'Z2', col: 14, row: 4, label: 'SAFE B' },
-        { id: 'Z3', col: 14, row: 7, label: 'SAFE C' },
+        { id: 'Z1', col: 13, row: 2, label: 'SAFE A' },
+        { id: 'Z2', col: 13, row: 7, label: 'SAFE B' },
       ],
       walls: [
-        { col: 7, row: 1 },
-        { col: 7, row: 4 },
-        { col: 7, row: 5 },
-        { col: 7, row: 8 },
+        { col: 8, row: 1 },
+        { col: 8, row: 2 },
+        { col: 8, row: 4 },
+        { col: 8, row: 5 },
+        { col: 8, row: 7 },
+        { col: 8, row: 8 },
       ],
       obstacles: [
-        { col: 3, row: 3, kind: 'crate' },
+        { col: 4, row: 3, kind: 'crate' },
+        { col: 5, row: 5, kind: 'crate' },
+        { col: 6, row: 2, kind: 'crate' },
         { col: 3, row: 6, kind: 'crate' },
-        { col: 11, row: 3, kind: 'crate' },
-        { col: 11, row: 6, kind: 'crate' },
+        { col: 11, row: 2, kind: 'crate' },
+        { col: 11, row: 4, kind: 'crate' },
+        { col: 11, row: 5, kind: 'crate' },
+        { col: 11, row: 7, kind: 'crate' },
       ],
-      switches: [],
-      gates: [],
-      limits: { timeSeconds: 95, maxMoves: 160, maxPushes: 55 },
+      switches: [
+        { id: 'S1', col: 2, row: 2, targetGateId: 'G1', mode: 'toggle' },
+        { id: 'S2', col: 2, row: 7, targetGateId: 'G2', mode: 'toggle' },
+      ],
+      gates: [
+        { id: 'G1', col: 8, row: 3, initiallyOpen: false },
+        { id: 'G2', col: 8, row: 6, initiallyOpen: false },
+      ],
+      limits: { timeSeconds: 75, maxMoves: 70, maxPushes: 28 },
+      objective: {
+        title: 'OBJECTIVE // SWITCH & SURVIVE',
+        text: 'Step on switches S1 & S2 to toggle gates G1 & G2, then push B1 & B2 to SAFE A & B.',
+      },
+      instructions:
+        'Switches S1/S2 toggle gates G1/G2 open or closed. Watch your remaining MOVES & PUSHES!',
+      efficiencyBonus: {
+        label: 'TACTICAL BONUS',
+        maxMovesForBonus: 54,
+        maxPushesForBonus: 18,
+        bonusPoints: 400,
+      },
     }),
 
     defineLevel({
@@ -455,8 +500,10 @@
       if (!inBounds(sw.col, sw.row) || blockedSet.has(key(sw.col, sw.row))) {
         errors.push(`Switch ${sw.id} invalid position on level ${level.id}`);
       }
-      if (sw.targetGateId && !gateIds.has(sw.targetGateId)) {
-        errors.push(`Switch ${sw.id} references missing gate ${sw.targetGateId} on level ${level.id}`);
+      for (const gid of sw.targetGateIds || []) {
+        if (!gateIds.has(gid)) {
+          errors.push(`Switch ${sw.id} references missing gate ${gid} on level ${level.id}`);
+        }
       }
       if (sw.targetSafeZoneId && !safeZoneIds.has(sw.targetSafeZoneId)) {
         errors.push(`Switch ${sw.id} references missing safeZone ${sw.targetSafeZoneId} on level ${level.id}`);
