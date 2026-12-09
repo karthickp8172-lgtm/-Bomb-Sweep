@@ -458,10 +458,22 @@
 
     completeLevel() {
       const level = this.state.currentLevelConfig;
-      const timeBonus = Math.round(
-        this.state.timeRemaining * this.config.BOMB.SCORE_PER_TIME_SECOND
-      );
-      this.state.score += timeBonus;
+      const scoring = (level && level.scoring) || {};
+      const perTimeSec =
+        typeof scoring.perTimeRemainingSecond === 'number'
+          ? scoring.perTimeRemainingSecond
+          : this.config.BOMB.SCORE_PER_TIME_SECOND;
+      const perMove =
+        typeof scoring.perRemainingMove === 'number' ? scoring.perRemainingMove : 0;
+      const perPush =
+        typeof scoring.perRemainingPush === 'number' ? scoring.perRemainingPush : 0;
+
+      const timeBonus = Math.round(this.state.timeRemaining * perTimeSec);
+      const movesLeft = Math.max(0, this.state.limits.maxMoves - this.state.movesUsed);
+      const pushesLeft = Math.max(0, this.state.limits.maxPushes - this.state.pushesUsed);
+      const resourceBonus = movesLeft * perMove + pushesLeft * perPush;
+
+      this.state.score += timeBonus + resourceBonus;
 
       let efficiencyBonusPoints = 0;
       let efficiencyBonusAwarded = false;
@@ -492,6 +504,8 @@
         levelName: level.name,
         score: this.state.score,
         timeRemaining: this.state.timeRemaining,
+        timeBonus,
+        resourceBonus,
         movesUsed: this.state.movesUsed,
         pushesUsed: this.state.pushesUsed,
         efficiencyBonusPoints,

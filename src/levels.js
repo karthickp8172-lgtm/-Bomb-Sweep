@@ -156,6 +156,18 @@
             bonusPoints: spec.efficiencyBonus.bonusPoints,
           })
         : null,
+      scoring: Object.freeze(
+        Object.assign(
+          {
+            perBomb: 250,
+            perFuseSecond: 10,
+            perTimeRemainingSecond: 15,
+            perRemainingMove: 0,
+            perRemainingPush: 0,
+          },
+          spec.scoring || {}
+        )
+      ),
       // Clean interface hooks for future phases (special bombs, hazards, timed gates)
       mechanics: Object.freeze(
         Object.assign(
@@ -295,42 +307,95 @@
 
     defineLevel({
       id: 3,
-      name: 'Crater Maze',
+      name: 'Explosive Maze',
       difficulty: 'MEDIUM',
-      description: 'Navigate staggered cargo crates and prioritize the shortest fuse first.',
+      description: 'Guide each bomb through narrow maze corridors to its matching safe zone.',
       blastRadius: 2,
       grid: { cols: 18, rows: 11, tileSize: 48 },
       playerSpawn: { col: 2, row: 5, facing: 'right' },
       bombs: [
-        { id: 'B1', col: 6, row: 2, fuseDuration: 26, type: 'standard' },
-        { id: 'B2', col: 6, row: 8, fuseDuration: 30, type: 'standard' },
-        { id: 'B3', col: 10, row: 5, fuseDuration: 34, type: 'standard' },
+        {
+          id: 'B1',
+          col: 6,
+          row: 3,
+          fuseDuration: 32,
+          fuseRule: 'on_spawn',
+          blastRadius: 2,
+          type: 'standard',
+        },
+        {
+          id: 'B2',
+          col: 6,
+          row: 4,
+          fuseDuration: 38,
+          fuseRule: 'on_spawn',
+          blastRadius: 2,
+          type: 'standard',
+        },
+        {
+          id: 'B3',
+          col: 10,
+          row: 5,
+          fuseDuration: 44,
+          fuseRule: 'on_spawn',
+          blastRadius: 2,
+          type: 'standard',
+        },
       ],
       safeZones: [
-        { id: 'Z1', col: 14, row: 2, label: 'SAFE A' },
-        { id: 'Z2', col: 14, row: 8, label: 'SAFE B' },
-        { id: 'Z3', col: 15, row: 5, label: 'SAFE C' },
+        { id: 'Z1', col: 15, row: 2, label: 'Z1:B1', acceptedBombIds: ['B1'] },
+        { id: 'Z2', col: 15, row: 8, label: 'Z2:B2', acceptedBombIds: ['B2'] },
+        { id: 'Z3', col: 15, row: 5, label: 'Z3:B3', acceptedBombIds: ['B3'] },
       ],
       walls: [
+        { col: 4, row: 1 },
+        { col: 4, row: 2 },
+        { col: 4, row: 4 },
+        { col: 4, row: 5 },
+        { col: 4, row: 6 },
+        { col: 4, row: 8 },
+        { col: 4, row: 9 },
         { col: 8, row: 1 },
         { col: 8, row: 4 },
-        { col: 8, row: 5 },
         { col: 8, row: 6 },
         { col: 8, row: 9 },
+        { col: 12, row: 1 },
+        { col: 12, row: 2 },
+        { col: 12, row: 5 },
+        { col: 12, row: 8 },
+        { col: 12, row: 9 },
       ],
       obstacles: [
-        { col: 4, row: 2, kind: 'crate' },
-        { col: 4, row: 3, kind: 'crate' },
-        { col: 4, row: 7, kind: 'crate' },
-        { col: 4, row: 8, kind: 'crate' },
-        { col: 12, row: 2, kind: 'crate' },
-        { col: 12, row: 3, kind: 'crate' },
-        { col: 12, row: 7, kind: 'crate' },
-        { col: 12, row: 8, kind: 'crate' },
+        { col: 7, row: 5, kind: 'crate', durability: 1 },
+        { col: 8, row: 2, kind: 'crate', durability: 1 },
+        { col: 8, row: 8, kind: 'crate', durability: 1 },
+        { col: 10, row: 4, kind: 'crate', durability: 1 },
+        { col: 10, row: 6, kind: 'crate', durability: 1 },
+        { col: 12, row: 4, kind: 'crate', durability: 1 },
+        { col: 12, row: 6, kind: 'crate', durability: 1 },
       ],
       switches: [],
       gates: [],
-      limits: { timeSeconds: 100, maxMoves: 200, maxPushes: 70 },
+      limits: { timeSeconds: 110, maxMoves: 130, maxPushes: 45 },
+      objective: {
+        title: 'OBJECTIVE // EXPLOSIVE MAZE',
+        text: 'Push B1, B2, and B3 through the maze corridors into their designated SAFE zones.',
+      },
+      instructions:
+        'Match bomb IDs (B1->B1, B2->B2, B3->B3). Keep B1 & B2 clear of chain blasts!',
+      scoring: {
+        perBomb: 350,
+        perFuseSecond: 12,
+        perTimeRemainingSecond: 20,
+        perRemainingMove: 5,
+        perRemainingPush: 10,
+      },
+      efficiencyBonus: {
+        label: 'MAZE MASTER BONUS',
+        maxMovesForBonus: 82,
+        maxPushesForBonus: 34,
+        bonusPoints: 500,
+      },
     }),
 
     defineLevel({

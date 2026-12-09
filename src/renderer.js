@@ -79,7 +79,7 @@
       this.drawSafeZones(ctx, state.safeZones);
       this.drawSwitches(ctx, state.switches);
       this.drawGates(ctx, state.gates);
-      this.drawBombs(ctx, state.bombs, state.elapsedTime);
+      this.drawBombs(ctx, state.bombs, state.elapsedTime, state.safeZones);
       this.drawPlayer(ctx, state.player);
       this.drawExplosions(ctx, state.explosions, state.arena);
       this.drawSecureEffects(ctx, state.secureEffects);
@@ -365,9 +365,12 @@
       }
     }
 
-    drawBombs(ctx, bombs, elapsedTime = 0) {
+    drawBombs(ctx, bombs, elapsedTime = 0, safeZones = []) {
       const palette = this.config.PALETTE;
       const { WARNING_THRESHOLD_SECONDS, CRITICAL_THRESHOLD_SECONDS } = this.config.BOMB;
+      const hasDesignatedZones =
+        Array.isArray(safeZones) &&
+        safeZones.some((z) => z.acceptedBombIds && z.acceptedBombIds.length > 0);
 
       for (let i = 0; i < bombs.length; i += 1) {
         const bomb = bombs[i];
@@ -472,6 +475,15 @@
               ? palette.BOMB_FUSE_WARN
               : palette.BOMB_FUSE_NORMAL;
           ctx.fillText(`${Math.ceil(bomb.fuseRemaining)}`, bomb.x, bomb.y + 1);
+        }
+
+        // Designated bomb ID badge when level uses target-specific safe zones
+        if (hasDesignatedZones && !bomb.secured) {
+          ctx.font = 'bold 8px "Courier New", monospace';
+          ctx.fillStyle = '#090d14';
+          ctx.fillRect(bomb.x - 9, bomb.y + radius - 3, 18, 10);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillText(bomb.id, bomb.x, bomb.y + radius + 2);
         }
       }
     }
@@ -681,19 +693,32 @@
       ctx.fillStyle = palette.HUD_SCORE;
       ctx.fillText(formatScore(state.score), 20, 24);
 
-      // Left-Center: Remaining Bombs & Resource Budget
-      const remainingBombs = state.getRemainingBombsCount();
+      // Left-Center: Objective Counter, Progress Bar & Resource Budget
+      const securedBombs = state.getSecuredCount();
       const totalBombs = state.getTotalBombs();
       const movesLeft = Math.max(0, state.limits.maxMoves - state.movesUsed);
       const pushesLeft = Math.max(0, state.limits.maxPushes - state.pushesUsed);
+      const progressRatio = totalBombs > 0 ? Math.min(1, securedBombs / totalBombs) : 0;
 
       ctx.font = 'bold 11px "Courier New", monospace';
-      ctx.fillStyle = remainingBombs === 0 ? palette.ACCENT_GREEN : palette.HUD_VALUE;
+      ctx.fillStyle =
+        securedBombs === totalBombs ? palette.ACCENT_GREEN : palette.HUD_VALUE;
       ctx.fillText(
-        `BOMBS LEFT ${remainingBombs}/${totalBombs}`,
-        132,
+        `SECURED ${securedBombs}/${totalBombs}`,
+        128,
         10
       );
+
+      // Compact HUD progress bar
+      const hudBarX = 212;
+      const hudBarY = 12;
+      const hudBarW = 54;
+      const hudBarH = 7;
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(hudBarX, hudBarY, hudBarW, hudBarH);
+      ctx.fillStyle =
+        securedBombs === totalBombs ? palette.ACCENT_GREEN : palette.ACCENT_CYAN;
+      ctx.fillRect(hudBarX, hudBarY, Math.round(hudBarW * progressRatio), hudBarH);
 
       ctx.fillStyle =
         movesLeft <= Math.ceil(state.limits.maxMoves * 0.1)
@@ -702,8 +727,8 @@
             ? palette.HUD_TIME_WARN
             : palette.HUD_VALUE;
       ctx.fillText(
-        `MOVES  ${movesLeft}/${state.limits.maxMoves}`,
-        134,
+        `MOVES   ${movesLeft}/${state.limits.maxMoves}`,
+        128,
         27
       );
 
@@ -714,8 +739,8 @@
             ? palette.HUD_TIME_WARN
             : palette.HUD_LABEL;
       ctx.fillText(
-        `PUSHES ${pushesLeft}/${state.limits.maxPushes}`,
-        134,
+        `PUSHES  ${pushesLeft}/${state.limits.maxPushes}`,
+        128,
         44
       );
 
@@ -766,7 +791,7 @@
       const arenaBottom = arena.offsetY + arena.rows * arena.tileSize;
       const bottomMargin = LOGICAL_HEIGHT - arenaBottom;
 
-      if (topMargin < 40 || !level || !level.objective) {
+      if (topMargin < 20 || !level || !level.objective) {
         return;
       }
 
@@ -818,13 +843,14 @@
         ctx.fillStyle = isComplete ? palette.ACCENT_GREEN : palette.ACCENT_CYAN;
         ctx.fillRect(barX, barY, Math.round(barW * progressRatio), barH);
       } else {
-        // Compact single-line objective strip for medium-height levels
+        // Compact single-line objective & progress strip for medium/maze levels
+        const pct = Math.round(progressRatio * 100);
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'center';
-        ctx.font = 'bold 12px "Courier New", monospace';
-        ctx.fillStyle = palette.ACCENT_CYAN;
+        ctx.font = 'bold 11px "Courier New", monospace';
+        ctx.fillStyle = isComplete ? palette.ACCENT_GREEN : palette.ACCENT_CYAN;
         ctx.fillText(
-          `${level.objective.title}: ${level.objective.text}`,
+          `${level.objective.title}: ${level.objective.text}  [${secured}/${total} • ${pct}%]`,
           LOGICAL_WIDTH / 2,
           HUD_HEIGHT + topMargin / 2
         );
@@ -862,6 +888,12 @@
             botY + 10
           );
         }
+      } else if (bottomMargin >= 20 && level.instructions) {
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center';
+        ctx.font = '11px "Courier New", monospace';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(level.instructions, LOGICAL_WIDTH / 2, arenaBottom + bottomMargin / 2);
       }
     }
 

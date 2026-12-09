@@ -62,9 +62,20 @@
   }
 
   function secureBomb(state, config, bomb, zone) {
-    const { SCORE_PER_BOMB, SCORE_PER_FUSE_SECOND } = config.BOMB;
-    const points =
-      SCORE_PER_BOMB + Math.round(bomb.fuseRemaining * SCORE_PER_FUSE_SECOND);
+    const levelScoring =
+      state.currentLevelConfig && state.currentLevelConfig.scoring
+        ? state.currentLevelConfig.scoring
+        : null;
+    const perBomb =
+      levelScoring && typeof levelScoring.perBomb === 'number'
+        ? levelScoring.perBomb
+        : config.BOMB.SCORE_PER_BOMB;
+    const perFuseSecond =
+      levelScoring && typeof levelScoring.perFuseSecond === 'number'
+        ? levelScoring.perFuseSecond
+        : config.BOMB.SCORE_PER_FUSE_SECOND;
+
+    const points = perBomb + Math.round(bomb.fuseRemaining * perFuseSecond);
 
     bomb.x = zone.centerX;
     bomb.y = zone.centerY;

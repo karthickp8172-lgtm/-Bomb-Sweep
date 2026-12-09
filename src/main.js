@@ -187,6 +187,19 @@
           ? `Sector ${summary.levelName} secured! Level ${summary.newlyUnlockedLevelId} is now unlocked.`
           : `Sector ${summary.levelName} secured!`;
 
+        const resourceRow =
+          summary.resourceBonus > 0
+            ? `
+          <div class="result-stat-item">
+            <span class="result-stat-label">TIME BONUS</span>
+            <span class="result-stat-value">+${summary.timeBonus || 0}</span>
+          </div>
+          <div class="result-stat-item">
+            <span class="result-stat-label">RESOURCE BONUS</span>
+            <span class="result-stat-value">+${summary.resourceBonus}</span>
+          </div>`
+            : '';
+
         const bonusRow = summary.efficiencyBonusLabel
           ? `
           <div class="result-stat-item" style="grid-column: span 2;">
@@ -216,6 +229,7 @@
             <span class="result-stat-label">PUSHES USED</span>
             <span class="result-stat-value">${summary.pushesUsed || 0}/${state.limits.maxPushes}</span>
           </div>
+          ${resourceRow}
           ${bonusRow}
         `;
 
