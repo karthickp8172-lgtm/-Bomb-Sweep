@@ -25,17 +25,28 @@
       TILE_TYPES: Object.freeze({
         FLOOR: 0,
         WALL: 1,
+        OBSTACLE: 2,
       }),
     }),
 
     GAME: Object.freeze({
       ROUND_DURATION_SECONDS: 90,
       MAX_DELTA_SECONDS: 0.05,
+      STORAGE_KEY: 'bomb_sweep_progress_v1',
     }),
 
     PLAYER: Object.freeze({
       SIZE: 32,
       SPEED: 220, // pixels per second
+    }),
+
+    BOMB: Object.freeze({
+      SIZE: 32,
+      PUSH_SPEED_RATIO: 0.85,
+      CAPTURE_RADIUS: 18,
+      SCORE_PER_BOMB: 250,
+      SCORE_PER_FUSE_SECOND: 10,
+      SCORE_PER_TIME_SECOND: 15,
     }),
 
     PALETTE: Object.freeze({
@@ -60,15 +71,40 @@
       WALL_TRIM: '#f59e0b',
       WALL_TRIM_DARK: '#111827',
 
+      OBSTACLE_BASE: '#78350f',
+      OBSTACLE_TOP: '#b45309',
+      OBSTACLE_SHADOW: '#451a03',
+      OBSTACLE_STRIPE: '#f59e0b',
+
+      SAFE_ZONE_BG: 'rgba(34, 197, 94, 0.16)',
+      SAFE_ZONE_BORDER: '#22c55e',
+      SAFE_ZONE_ACTIVE: '#4ade80',
+
+      SWITCH_OFF: '#64748b',
+      SWITCH_ON: '#38bdf8',
+      SWITCH_BASE: '#1e293b',
+
+      GATE_CLOSED: '#ef4444',
+      GATE_CLOSED_DARK: '#7f1d1d',
+      GATE_OPEN: '#22c55e',
+
+      BOMB_BODY: '#111827',
+      BOMB_RING: '#475569',
+      BOMB_FUSE_NORMAL: '#facc15',
+      BOMB_FUSE_URGENT: '#ef4444',
+      BOMB_SECURED: '#22c55e',
+
       PLAYER_SHADOW: 'rgba(0, 0, 0, 0.45)',
       PLAYER_BODY: '#0ea5e9',
       PLAYER_ARMOR: '#e2e8f0',
       PLAYER_OUTLINE: '#082f49',
       PLAYER_VISOR: '#fde047',
 
-      OVERLAY_PAUSE_BG: 'rgba(7, 9, 13, 0.72)',
+      OVERLAY_PAUSE_BG: 'rgba(7, 9, 13, 0.78)',
       ACCENT_AMBER: '#f59e0b',
       ACCENT_CYAN: '#38bdf8',
+      ACCENT_GREEN: '#22c55e',
+      ACCENT_RED: '#ef4444',
     }),
 
     CONTROLS: Object.freeze({
@@ -77,6 +113,7 @@
       LEFT: Object.freeze(['KeyA', 'ArrowLeft']),
       RIGHT: Object.freeze(['KeyD', 'ArrowRight']),
       PAUSE: Object.freeze(['KeyP', 'Space']),
+      RESTART: Object.freeze(['KeyR']),
       BACK: Object.freeze(['Escape']),
       START: Object.freeze(['Enter', 'Space']),
     }),

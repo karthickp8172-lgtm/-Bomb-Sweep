@@ -12,17 +12,25 @@
       <div id="canvas-frame" class="canvas-frame">
         <canvas id="game-canvas" width="960" height="640" aria-label="Bomb Sweep Arena"></canvas>
 
-        <div id="title-screen" class="title-screen" role="dialog" aria-modal="true" aria-labelledby="game-title">
+        <!-- Title Screen Overlay -->
+        <div id="title-screen" class="overlay-screen title-screen" role="dialog" aria-modal="true" aria-labelledby="game-title">
           <div class="hazard-strip" aria-hidden="true"></div>
 
           <div class="title-content">
-            <p class="arcade-badge">PHASE 01 // FOUNDATION BUILD</p>
+            <p class="arcade-badge">5-SECTOR ARCADE CAMPAIGN</p>
             <h1 id="game-title" class="game-title">BOMB SWEEP</h1>
             <p class="game-tagline">Push timed bombs into safe zones before detonation.</p>
 
-            <button id="start-btn" class="start-btn" type="button">
-              Start Game
-            </button>
+            <p id="selected-level-label" class="selected-level-label">ACTIVE: LVL-01 // LOADING BAY</p>
+
+            <div class="title-actions">
+              <button id="start-btn" class="start-btn" type="button">
+                Start Game
+              </button>
+              <button id="level-select-btn" class="secondary-btn" type="button">
+                Select Level
+              </button>
+            </div>
 
             <div class="controls-card" aria-label="Controls">
               <h2 class="controls-heading">CONTROLS</h2>
@@ -31,11 +39,15 @@
                   <span class="key-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
                   <span class="key-divider">or</span>
                   <span class="key-group"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
-                  <span class="control-desc">Move Unit</span>
+                  <span class="control-desc">Move &amp; Push</span>
                 </li>
                 <li>
                   <span class="key-group"><kbd>P</kbd> / <kbd>Space</kbd></span>
                   <span class="control-desc">Pause / Resume</span>
+                </li>
+                <li>
+                  <span class="key-group"><kbd>R</kbd></span>
+                  <span class="control-desc">Restart Level</span>
                 </li>
                 <li>
                   <span class="key-group"><kbd>Esc</kbd></span>
@@ -47,11 +59,58 @@
 
           <div class="hazard-strip" aria-hidden="true"></div>
         </div>
+
+        <!-- Level Selection Overlay -->
+        <div id="level-select-screen" class="overlay-screen level-select-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="level-select-heading">
+          <div class="hazard-strip" aria-hidden="true"></div>
+
+          <div class="panel-content">
+            <div class="panel-header">
+              <div>
+                <p class="arcade-badge">CAMPAIGN SECTORS</p>
+                <h2 id="level-select-heading" class="panel-title">SELECT LEVEL</h2>
+              </div>
+              <p id="progress-summary" class="progress-summary">0 / 5 COMPLETED</p>
+            </div>
+
+            <div id="level-grid" class="level-grid" role="list"></div>
+
+            <div class="panel-footer">
+              <button id="reset-progress-btn" class="danger-outline-btn" type="button">
+                Reset Progress
+              </button>
+              <button id="back-to-title-btn" class="secondary-btn" type="button">
+                Back to Title
+              </button>
+            </div>
+          </div>
+
+          <div class="hazard-strip" aria-hidden="true"></div>
+        </div>
+
+        <!-- Level Complete / Failed Overlay -->
+        <div id="level-result-screen" class="overlay-screen level-result-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
+          <div class="result-card">
+            <p id="result-badge" class="arcade-badge">SECTOR CLEARED</p>
+            <h2 id="result-title" class="result-title">LEVEL COMPLETE</h2>
+            <p id="result-message" class="result-message"></p>
+            <div id="result-stats" class="result-stats"></div>
+
+            <div class="result-actions">
+              <button id="result-next-btn" class="start-btn" type="button">Next Level</button>
+              <button id="result-retry-btn" class="secondary-btn" type="button">Replay Level</button>
+              <button id="result-levels-btn" class="secondary-btn" type="button">Level Select</button>
+              <button id="result-title-btn" class="secondary-btn" type="button">Title</button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
 
   <script defer src="src/config.js"></script>
+  <script defer src="src/levels.js"></script>
+  <script defer src="src/progress.js"></script>
   <script defer src="src/state.js"></script>
   <script defer src="src/input.js"></script>
   <script defer src="src/renderer.js"></script>

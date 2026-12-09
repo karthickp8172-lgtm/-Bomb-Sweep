@@ -1,0 +1,432 @@
+(function (global) {
+  'use strict';
+
+  const BombSweep = global.BombSweep || (global.BombSweep = {});
+
+  function createPerimeterWalls(cols, rows) {
+    const coords = [];
+    for (let row = 0; row < rows; row += 1) {
+      for (let col = 0; col < cols; col += 1) {
+        if (row === 0 || row === rows - 1 || col === 0 || col === cols - 1) {
+          coords.push({ col, row });
+        }
+      }
+    }
+    return coords;
+  }
+
+  function defineLevel(spec) {
+    const tileSize = spec.grid.tileSize || 48;
+    const cols = spec.grid.cols;
+    const rows = spec.grid.rows;
+    const perimeter = createPerimeterWalls(cols, rows);
+    const interiorWalls = spec.walls || [];
+
+    return Object.freeze({
+      id: spec.id,
+      code: spec.code || `LVL-${String(spec.id).padStart(2, '0')}`,
+      name: spec.name,
+      difficulty: spec.difficulty,
+      description: spec.description || '',
+      grid: Object.freeze({
+        cols,
+        rows,
+        tileSize,
+      }),
+      playerSpawn: Object.freeze({
+        col: spec.playerSpawn.col,
+        row: spec.playerSpawn.row,
+        facing: spec.playerSpawn.facing || 'right',
+      }),
+      bombs: Object.freeze(
+        spec.bombs.map((bomb) =>
+          Object.freeze({
+            id: bomb.id,
+            col: bomb.col,
+            row: bomb.row,
+            fuseDuration: bomb.fuseDuration,
+            type: bomb.type || 'standard',
+          })
+        )
+      ),
+      safeZones: Object.freeze(
+        spec.safeZones.map((zone) =>
+          Object.freeze({
+            id: zone.id,
+            col: zone.col,
+            row: zone.row,
+            label: zone.label || zone.id,
+          })
+        )
+      ),
+      walls: Object.freeze(
+        perimeter.concat(interiorWalls).map((w) => Object.freeze({ col: w.col, row: w.row }))
+      ),
+      obstacles: Object.freeze(
+        (spec.obstacles || []).map((o) =>
+          Object.freeze({
+            col: o.col,
+            row: o.row,
+            kind: o.kind || 'crate',
+          })
+        )
+      ),
+      switches: Object.freeze(
+        (spec.switches || []).map((sw) =>
+          Object.freeze({
+            id: sw.id,
+            col: sw.col,
+            row: sw.row,
+            targetGateId: sw.targetGateId,
+            mode: sw.mode || 'latch',
+          })
+        )
+      ),
+      gates: Object.freeze(
+        (spec.gates || []).map((gate) =>
+          Object.freeze({
+            id: gate.id,
+            col: gate.col,
+            row: gate.row,
+            initiallyOpen: Boolean(gate.initiallyOpen),
+          })
+        )
+      ),
+      limits: Object.freeze({
+        timeSeconds: spec.limits.timeSeconds,
+        maxMoves: spec.limits.maxMoves,
+        maxPushes: spec.limits.maxPushes,
+      }),
+      // Clean interface hooks for future phases (special bombs, hazards, timed gates)
+      mechanics: Object.freeze(
+        Object.assign(
+          {
+            bombTypes: ['standard'],
+            gateBehavior: 'latch',
+            hazardsEnabled: false,
+            chainDetonation: false,
+          },
+          spec.mechanics || {}
+        )
+      ),
+    });
+  }
+
+  const LEVELS = Object.freeze([
+    defineLevel({
+      id: 1,
+      name: 'Loading Bay',
+      difficulty: 'EASY',
+      description: 'Push both timed bombs into the green safe zones before detonation.',
+      grid: { cols: 14, rows: 9, tileSize: 48 },
+      playerSpawn: { col: 2, row: 4, facing: 'right' },
+      bombs: [
+        { id: 'B1', col: 5, row: 3, fuseDuration: 32, type: 'standard' },
+        { id: 'B2', col: 5, row: 5, fuseDuration: 38, type: 'standard' },
+      ],
+      safeZones: [
+        { id: 'Z1', col: 10, row: 2, label: 'SAFE A' },
+        { id: 'Z2', col: 10, row: 6, label: 'SAFE B' },
+      ],
+      walls: [
+        { col: 4, row: 1 },
+        { col: 4, row: 7 },
+      ],
+      obstacles: [{ col: 8, row: 4, kind: 'crate' }],
+      switches: [],
+      gates: [],
+      limits: { timeSeconds: 90, maxMoves: 120, maxPushes: 40 },
+    }),
+
+    defineLevel({
+      id: 2,
+      name: 'Split Corridor',
+      difficulty: 'EASY',
+      description: 'Route bombs through the dual bulkhead passages without blocking lanes.',
+      grid: { cols: 16, rows: 10, tileSize: 48 },
+      playerSpawn: { col: 2, row: 4, facing: 'right' },
+      bombs: [
+        { id: 'B1', col: 5, row: 2, fuseDuration: 30, type: 'standard' },
+        { id: 'B2', col: 5, row: 7, fuseDuration: 34, type: 'standard' },
+        { id: 'B3', col: 9, row: 5, fuseDuration: 38, type: 'standard' },
+      ],
+      safeZones: [
+        { id: 'Z1', col: 14, row: 2, label: 'SAFE A' },
+        { id: 'Z2', col: 14, row: 4, label: 'SAFE B' },
+        { id: 'Z3', col: 14, row: 7, label: 'SAFE C' },
+      ],
+      walls: [
+        { col: 7, row: 1 },
+        { col: 7, row: 4 },
+        { col: 7, row: 5 },
+        { col: 7, row: 8 },
+      ],
+      obstacles: [
+        { col: 3, row: 3, kind: 'crate' },
+        { col: 3, row: 6, kind: 'crate' },
+        { col: 11, row: 3, kind: 'crate' },
+        { col: 11, row: 6, kind: 'crate' },
+      ],
+      switches: [],
+      gates: [],
+      limits: { timeSeconds: 95, maxMoves: 160, maxPushes: 55 },
+    }),
+
+    defineLevel({
+      id: 3,
+      name: 'Crater Maze',
+      difficulty: 'MEDIUM',
+      description: 'Navigate staggered cargo crates and prioritize the shortest fuse first.',
+      grid: { cols: 18, rows: 11, tileSize: 48 },
+      playerSpawn: { col: 2, row: 5, facing: 'right' },
+      bombs: [
+        { id: 'B1', col: 6, row: 2, fuseDuration: 26, type: 'standard' },
+        { id: 'B2', col: 6, row: 8, fuseDuration: 30, type: 'standard' },
+        { id: 'B3', col: 10, row: 5, fuseDuration: 34, type: 'standard' },
+      ],
+      safeZones: [
+        { id: 'Z1', col: 14, row: 2, label: 'SAFE A' },
+        { id: 'Z2', col: 14, row: 8, label: 'SAFE B' },
+        { id: 'Z3', col: 15, row: 5, label: 'SAFE C' },
+      ],
+      walls: [
+        { col: 8, row: 1 },
+        { col: 8, row: 4 },
+        { col: 8, row: 5 },
+        { col: 8, row: 6 },
+        { col: 8, row: 9 },
+      ],
+      obstacles: [
+        { col: 4, row: 2, kind: 'crate' },
+        { col: 4, row: 3, kind: 'crate' },
+        { col: 4, row: 7, kind: 'crate' },
+        { col: 4, row: 8, kind: 'crate' },
+        { col: 12, row: 2, kind: 'crate' },
+        { col: 12, row: 3, kind: 'crate' },
+        { col: 12, row: 7, kind: 'crate' },
+        { col: 12, row: 8, kind: 'crate' },
+      ],
+      switches: [],
+      gates: [],
+      limits: { timeSeconds: 100, maxMoves: 200, maxPushes: 70 },
+    }),
+
+    defineLevel({
+      id: 4,
+      name: 'Blast Lock',
+      difficulty: 'MEDIUM',
+      description: 'Trigger the security floor switch to open the vault gate.',
+      grid: { cols: 18, rows: 12, tileSize: 48 },
+      playerSpawn: { col: 2, row: 6, facing: 'right' },
+      bombs: [
+        { id: 'B1', col: 6, row: 5, fuseDuration: 28, type: 'standard' },
+        { id: 'B2', col: 6, row: 8, fuseDuration: 32, type: 'standard' },
+        { id: 'B3', col: 10, row: 2, fuseDuration: 36, type: 'standard' },
+      ],
+      safeZones: [
+        { id: 'Z1', col: 16, row: 2, label: 'SAFE A' },
+        { id: 'Z2', col: 16, row: 5, label: 'SAFE B' },
+        { id: 'Z3', col: 16, row: 9, label: 'SAFE C' },
+      ],
+      walls: [
+        { col: 13, row: 1 },
+        { col: 13, row: 2 },
+        { col: 13, row: 3 },
+        { col: 13, row: 4 },
+        { col: 13, row: 6 },
+        { col: 13, row: 7 },
+        { col: 13, row: 8 },
+        { col: 13, row: 9 },
+        { col: 13, row: 10 },
+      ],
+      obstacles: [
+        { col: 5, row: 2, kind: 'crate' },
+        { col: 5, row: 3, kind: 'crate' },
+        { col: 3, row: 4, kind: 'crate' },
+        { col: 8, row: 3, kind: 'crate' },
+        { col: 8, row: 8, kind: 'crate' },
+        { col: 10, row: 5, kind: 'crate' },
+      ],
+      switches: [{ id: 'S1', col: 3, row: 2, targetGateId: 'G1', mode: 'latch' }],
+      gates: [{ id: 'G1', col: 13, row: 5, initiallyOpen: false }],
+      limits: { timeSeconds: 110, maxMoves: 220, maxPushes: 80 },
+    }),
+
+    defineLevel({
+      id: 5,
+      name: 'Reactor Core',
+      difficulty: 'HARD',
+      description: 'Unlock both reactor wings and secure all four warheads under tight limits.',
+      grid: { cols: 20, rows: 12, tileSize: 48 },
+      playerSpawn: { col: 2, row: 6, facing: 'right' },
+      bombs: [
+        { id: 'B1', col: 6, row: 3, fuseDuration: 26, type: 'standard' },
+        { id: 'B2', col: 6, row: 8, fuseDuration: 30, type: 'standard' },
+        { id: 'B3', col: 11, row: 3, fuseDuration: 34, type: 'standard' },
+        { id: 'B4', col: 11, row: 8, fuseDuration: 38, type: 'standard' },
+      ],
+      safeZones: [
+        { id: 'Z1', col: 17, row: 2, label: 'SAFE A' },
+        { id: 'Z2', col: 17, row: 4, label: 'SAFE B' },
+        { id: 'Z3', col: 17, row: 7, label: 'SAFE C' },
+        { id: 'Z4', col: 17, row: 9, label: 'SAFE D' },
+      ],
+      walls: [
+        { col: 14, row: 1 },
+        { col: 14, row: 2 },
+        { col: 14, row: 4 },
+        { col: 14, row: 5 },
+        { col: 15, row: 5 },
+        { col: 16, row: 5 },
+        { col: 17, row: 5 },
+        { col: 18, row: 5 },
+        { col: 14, row: 6 },
+        { col: 14, row: 7 },
+        { col: 14, row: 9 },
+        { col: 14, row: 10 },
+      ],
+      obstacles: [
+        { col: 5, row: 2, kind: 'crate' },
+        { col: 5, row: 9, kind: 'crate' },
+        { col: 8, row: 4, kind: 'crate' },
+        { col: 9, row: 4, kind: 'crate' },
+        { col: 8, row: 7, kind: 'crate' },
+        { col: 9, row: 7, kind: 'crate' },
+      ],
+      switches: [
+        { id: 'S1', col: 2, row: 2, targetGateId: 'G1', mode: 'latch' },
+        { id: 'S2', col: 2, row: 9, targetGateId: 'G2', mode: 'latch' },
+      ],
+      gates: [
+        { id: 'G1', col: 14, row: 3, initiallyOpen: false },
+        { id: 'G2', col: 14, row: 8, initiallyOpen: false },
+      ],
+      limits: { timeSeconds: 120, maxMoves: 260, maxPushes: 100 },
+    }),
+  ]);
+
+  function validateLevelConfig(level) {
+    const errors = [];
+    if (!level || typeof level !== 'object') {
+      return { valid: false, errors: ['Level config must be an object.'] };
+    }
+
+    const { cols, rows, tileSize } = level.grid || {};
+    if (!Number.isInteger(cols) || cols < 6 || !Number.isInteger(rows) || rows < 6) {
+      errors.push(`Invalid grid dimensions on level ${level.id}`);
+    }
+    if (!Number.isFinite(tileSize) || tileSize <= 0) {
+      errors.push(`Invalid tileSize on level ${level.id}`);
+    }
+    if (!level.name || !level.difficulty) {
+      errors.push(`Missing name or difficulty on level ${level.id}`);
+    }
+    if (!level.limits || level.limits.timeSeconds <= 0 || level.limits.maxMoves <= 0) {
+      errors.push(`Invalid limits on level ${level.id}`);
+    }
+
+    const inBounds = (col, row) => col >= 0 && col < cols && row >= 0 && row < rows;
+    const key = (col, row) => `${col},${row}`;
+
+    const blockedSet = new Set();
+    for (const w of level.walls || []) {
+      if (!inBounds(w.col, w.row)) {
+        errors.push(`Wall out of bounds (${w.col},${w.row}) on level ${level.id}`);
+      }
+      blockedSet.add(key(w.col, w.row));
+    }
+    for (const o of level.obstacles || []) {
+      if (!inBounds(o.col, o.row)) {
+        errors.push(`Obstacle out of bounds (${o.col},${o.row}) on level ${level.id}`);
+      }
+      blockedSet.add(key(o.col, o.row));
+    }
+
+    const spawn = level.playerSpawn;
+    if (!spawn || !inBounds(spawn.col, spawn.row) || blockedSet.has(key(spawn.col, spawn.row))) {
+      errors.push(`Invalid playerSpawn on level ${level.id}`);
+    }
+
+    if (!Array.isArray(level.bombs) || level.bombs.length === 0) {
+      errors.push(`Level ${level.id} must define at least one bomb.`);
+    } else {
+      for (const b of level.bombs) {
+        if (!inBounds(b.col, b.row) || blockedSet.has(key(b.col, b.row)) || b.fuseDuration <= 0) {
+          errors.push(`Invalid bomb ${b.id} on level ${level.id}`);
+        }
+      }
+    }
+
+    if (!Array.isArray(level.safeZones) || level.safeZones.length < (level.bombs || []).length) {
+      errors.push(`Level ${level.id} has fewer safeZones than bombs.`);
+    } else {
+      for (const z of level.safeZones) {
+        if (!inBounds(z.col, z.row) || blockedSet.has(key(z.col, z.row))) {
+          errors.push(`Invalid safeZone ${z.id} on level ${level.id}`);
+        }
+      }
+    }
+
+    const gateIds = new Set((level.gates || []).map((g) => g.id));
+    for (const g of level.gates || []) {
+      if (!inBounds(g.col, g.row)) {
+        errors.push(`Gate ${g.id} out of bounds on level ${level.id}`);
+      }
+    }
+    for (const sw of level.switches || []) {
+      if (!inBounds(sw.col, sw.row) || blockedSet.has(key(sw.col, sw.row))) {
+        errors.push(`Switch ${sw.id} invalid position on level ${level.id}`);
+      }
+      if (!gateIds.has(sw.targetGateId)) {
+        errors.push(`Switch ${sw.id} references missing gate ${sw.targetGateId} on level ${level.id}`);
+      }
+    }
+
+    return {
+      valid: errors.length === 0,
+      errors,
+    };
+  }
+
+  const LevelRegistry = Object.freeze({
+    getAll() {
+      return LEVELS;
+    },
+
+    count() {
+      return LEVELS.length;
+    },
+
+    getById(id) {
+      return LEVELS.find((lvl) => lvl.id === id) || null;
+    },
+
+    getFirstLevel() {
+      return LEVELS[0] || null;
+    },
+
+    getNextLevel(currentId) {
+      const index = LEVELS.findIndex((lvl) => lvl.id === currentId);
+      if (index === -1 || index + 1 >= LEVELS.length) {
+        return null;
+      }
+      return LEVELS[index + 1];
+    },
+
+    validateAll() {
+      const results = LEVELS.map((level) => ({
+        id: level.id,
+        name: level.name,
+        ...validateLevelConfig(level),
+      }));
+      return {
+        valid: results.every((r) => r.valid),
+        results,
+      };
+    },
+  });
+
+  BombSweep.LEVELS = LEVELS;
+  BombSweep.LevelRegistry = LevelRegistry;
+  BombSweep.validateLevelConfig = validateLevelConfig;
+})(window);

@@ -64,6 +64,12 @@
 
       if (this.controls.PAUSE.includes(code) && this.callbacks.onTogglePause) {
         this.callbacks.onTogglePause();
+      } else if (
+        this.controls.RESTART &&
+        this.controls.RESTART.includes(code) &&
+        this.callbacks.onRestart
+      ) {
+        this.callbacks.onRestart();
       } else if (this.controls.BACK.includes(code) && this.callbacks.onReturnToTitle) {
         this.callbacks.onReturnToTitle();
       }

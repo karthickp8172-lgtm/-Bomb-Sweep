@@ -5,79 +5,192 @@
 
   const GAME_MODES = Object.freeze({
     TITLE: 'TITLE',
+    LEVEL_SELECT: 'LEVEL_SELECT',
     PLAYING: 'PLAYING',
     PAUSED: 'PAUSED',
+    LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+    LEVEL_FAILED: 'LEVEL_FAILED',
   });
 
-  function createPlaceholderArena(config) {
-    const { COLS, ROWS, TILE_TYPES } = config.ARENA;
-    const grid = [];
+  function buildArenaFromLevel(levelConfig, config) {
+    const { cols, rows, tileSize } = levelConfig.grid;
+    const { FLOOR, WALL, OBSTACLE } = config.ARENA.TILE_TYPES;
+    const playableWidth = config.CANVAS.LOGICAL_WIDTH;
+    const playableHeight = config.CANVAS.LOGICAL_HEIGHT - config.CANVAS.HUD_HEIGHT;
 
-    for (let row = 0; row < ROWS; row += 1) {
-      const rowData = [];
-      for (let col = 0; col < COLS; col += 1) {
-        const isPerimeter =
-          row === 0 || row === ROWS - 1 || col === 0 || col === COLS - 1;
-        rowData.push(isPerimeter ? TILE_TYPES.WALL : TILE_TYPES.FLOOR);
-      }
-      grid.push(rowData);
+    const offsetX = Math.floor((playableWidth - cols * tileSize) / 2);
+    const offsetY =
+      config.CANVAS.HUD_HEIGHT + Math.floor((playableHeight - rows * tileSize) / 2);
+
+    const grid = [];
+    for (let row = 0; row < rows; row += 1) {
+      grid.push(new Array(cols).fill(FLOOR));
     }
 
-    // Add symmetrical interior structural pillars for placeholder arena depth
-    const pillars = [
-      [3, 4],
-      [3, 15],
-      [8, 4],
-      [8, 15],
-    ];
-    for (const [r, c] of pillars) {
-      if (grid[r] && grid[r][c] !== undefined) {
-        grid[r][c] = TILE_TYPES.WALL;
+    for (const wall of levelConfig.walls) {
+      if (grid[wall.row] && grid[wall.row][wall.col] !== undefined) {
+        grid[wall.row][wall.col] = WALL;
+      }
+    }
+
+    for (const obstacle of levelConfig.obstacles) {
+      if (grid[obstacle.row] && grid[obstacle.row][obstacle.col] !== undefined) {
+        grid[obstacle.row][obstacle.col] = OBSTACLE;
       }
     }
 
     return {
-      cols: COLS,
-      rows: ROWS,
-      tileSize: config.ARENA.TILE_SIZE,
-      grid: grid,
+      cols,
+      rows,
+      tileSize,
+      offsetX,
+      offsetY,
+      grid,
+    };
+  }
+
+  function tileToCenter(arena, col, row) {
+    return {
+      x: arena.offsetX + col * arena.tileSize + arena.tileSize / 2,
+      y: arena.offsetY + row * arena.tileSize + arena.tileSize / 2,
     };
   }
 
   class StateManager {
-    constructor(config) {
+    constructor(config, levelRegistry) {
       this.config = config;
+      this.levelRegistry = levelRegistry;
       this.mode = GAME_MODES.TITLE;
       this.listeners = new Set();
 
+      const firstLevel = this.levelRegistry.getFirstLevel();
+      this.currentLevelId = firstLevel.id;
+      this.currentLevelConfig = firstLevel;
+
+      this.arena = null;
+      this.player = null;
+      this.bombs = [];
+      this.safeZones = [];
+      this.switches = [];
+      this.gates = [];
+      this.limits = { timeSeconds: 0, maxMoves: 0, maxPushes: 0 };
+
       this.score = 0;
-      this.timeRemaining = config.GAME.ROUND_DURATION_SECONDS;
+      this.timeRemaining = 0;
       this.elapsedTime = 0;
-      this.arena = createPlaceholderArena(config);
-      this.player = this.createInitialPlayer();
+      this.movesUsed = 0;
+      this.pushesUsed = 0;
+      this.lastPlayerTile = { col: 0, row: 0 };
+      this.failureReason = '';
+      this.completionSummary = null;
+
+      this.loadLevel(this.currentLevelId);
     }
 
-    createInitialPlayer() {
-      const { ARENA, CANVAS, PLAYER } = this.config;
-      const arenaWidth = ARENA.COLS * ARENA.TILE_SIZE;
-      const arenaHeight = ARENA.ROWS * ARENA.TILE_SIZE;
+    loadLevel(levelId) {
+      const levelConfig = this.levelRegistry.getById(levelId);
+      if (!levelConfig) {
+        throw new Error(`Level ${levelId} not found in LevelRegistry.`);
+      }
 
-      return {
-        x: arenaWidth / 2,
-        y: CANVAS.HUD_HEIGHT + arenaHeight / 2,
-        size: PLAYER.SIZE,
-        speed: PLAYER.SPEED,
-        facing: 'down',
-        isMoving: false,
-      };
+      if (typeof BombSweep.validateLevelConfig === 'function') {
+        const check = BombSweep.validateLevelConfig(levelConfig);
+        if (!check.valid) {
+          throw new Error(`Invalid level ${levelId}: ${check.errors.join('; ')}`);
+        }
+      }
+
+      this.currentLevelId = levelConfig.id;
+      this.currentLevelConfig = levelConfig;
+      this.resetSession();
+      return levelConfig;
     }
 
     resetSession() {
+      const level = this.currentLevelConfig;
+      const arena = buildArenaFromLevel(level, this.config);
+      const tileSize = arena.tileSize;
+      const spawnPos = tileToCenter(arena, level.playerSpawn.col, level.playerSpawn.row);
+
+      this.arena = arena;
+      this.player = {
+        x: spawnPos.x,
+        y: spawnPos.y,
+        size: this.config.PLAYER.SIZE,
+        speed: this.config.PLAYER.SPEED,
+        facing: level.playerSpawn.facing || 'right',
+        isMoving: false,
+      };
+
+      this.lastPlayerTile = {
+        col: level.playerSpawn.col,
+        row: level.playerSpawn.row,
+      };
+
+      this.bombs = level.bombs.map((bomb) => {
+        const pos = tileToCenter(arena, bomb.col, bomb.row);
+        return {
+          id: bomb.id,
+          type: bomb.type,
+          x: pos.x,
+          y: pos.y,
+          size: this.config.BOMB.SIZE,
+          fuseDuration: bomb.fuseDuration,
+          fuseRemaining: bomb.fuseDuration,
+          secured: false,
+          exploded: false,
+          safeZoneId: null,
+          lastCol: bomb.col,
+          lastRow: bomb.row,
+        };
+      });
+
+      this.safeZones = level.safeZones.map((zone) => ({
+        id: zone.id,
+        label: zone.label,
+        col: zone.col,
+        row: zone.row,
+        x: arena.offsetX + zone.col * tileSize,
+        y: arena.offsetY + zone.row * tileSize,
+        width: tileSize,
+        height: tileSize,
+        centerX: arena.offsetX + zone.col * tileSize + tileSize / 2,
+        centerY: arena.offsetY + zone.row * tileSize + tileSize / 2,
+        occupiedByBombId: null,
+      }));
+
+      this.switches = level.switches.map((sw) => ({
+        id: sw.id,
+        col: sw.col,
+        row: sw.row,
+        targetGateId: sw.targetGateId,
+        mode: sw.mode,
+        activated: false,
+        x: arena.offsetX + sw.col * tileSize,
+        y: arena.offsetY + sw.row * tileSize,
+        width: tileSize,
+        height: tileSize,
+      }));
+
+      this.gates = level.gates.map((gate) => ({
+        id: gate.id,
+        col: gate.col,
+        row: gate.row,
+        isOpen: Boolean(gate.initiallyOpen),
+        x: arena.offsetX + gate.col * tileSize,
+        y: arena.offsetY + gate.row * tileSize,
+        width: tileSize,
+        height: tileSize,
+      }));
+
+      this.limits = { ...level.limits };
       this.score = 0;
-      this.timeRemaining = this.config.GAME.ROUND_DURATION_SECONDS;
+      this.timeRemaining = level.limits.timeSeconds;
       this.elapsedTime = 0;
-      this.arena = createPlaceholderArena(this.config);
-      this.player = this.createInitialPlayer();
+      this.movesUsed = 0;
+      this.pushesUsed = 0;
+      this.failureReason = '';
+      this.completionSummary = null;
     }
 
     setMode(nextMode) {
@@ -99,8 +212,26 @@
       return () => this.listeners.delete(listener);
     }
 
+    getSecuredCount() {
+      let count = 0;
+      for (let i = 0; i < this.bombs.length; i += 1) {
+        if (this.bombs[i].secured) {
+          count += 1;
+        }
+      }
+      return count;
+    }
+
+    getTotalBombs() {
+      return this.bombs.length;
+    }
+
     isTitle() {
       return this.mode === GAME_MODES.TITLE;
+    }
+
+    isLevelSelect() {
+      return this.mode === GAME_MODES.LEVEL_SELECT;
     }
 
     isPlaying() {
@@ -109,6 +240,14 @@
 
     isPaused() {
       return this.mode === GAME_MODES.PAUSED;
+    }
+
+    isLevelComplete() {
+      return this.mode === GAME_MODES.LEVEL_COMPLETE;
+    }
+
+    isLevelFailed() {
+      return this.mode === GAME_MODES.LEVEL_FAILED;
     }
   }
 
