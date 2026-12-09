@@ -10,6 +10,8 @@
     bomb_secured: Object.freeze({ freq: 580, duration: 0.14, type: 'triangle' }),
     switch_toggle: Object.freeze({ freq: 420, duration: 0.09, type: 'sine' }),
     limit_blocked: Object.freeze({ freq: 160, duration: 0.1, type: 'square' }),
+    hazard_warning: Object.freeze({ freq: 330, duration: 0.07, type: 'triangle' }),
+    hazard_hit: Object.freeze({ freq: 120, duration: 0.2, type: 'sawtooth' }),
   });
 
   class AudioManager {

@@ -80,6 +80,7 @@
       this.drawSwitches(ctx, state.switches);
       this.drawGates(ctx, state.gates);
       this.drawBombs(ctx, state.bombs, state.elapsedTime, state.safeZones);
+      this.drawHazards(ctx, state.hazards, state.arena, state.elapsedTime);
       this.drawPlayer(ctx, state.player);
       this.drawExplosions(ctx, state.explosions, state.arena);
       this.drawSecureEffects(ctx, state.secureEffects);
@@ -619,6 +620,112 @@
           }
         }
         ctx.restore();
+      }
+    }
+
+    drawHazards(ctx, hazards, arena, elapsedTime = 0) {
+      if (!hazards || hazards.length === 0) {
+        return;
+      }
+
+      const palette = this.config.PALETTE;
+      const tileSize = arena.tileSize;
+
+      for (let i = 0; i < hazards.length; i += 1) {
+        const hazard = hazards[i];
+
+        // Render next-cell telegraph warning before moving or shocking
+        if (
+          hazard.phase === 'telegraph' &&
+          hazard.nextCol !== null &&
+          hazard.nextRow !== null
+        ) {
+          const tx = arena.offsetX + hazard.nextCol * tileSize;
+          const ty = arena.offsetY + hazard.nextRow * tileSize;
+          const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 22);
+
+          ctx.save();
+          ctx.fillStyle = `rgba(249, 115, 22, ${(0.16 + pulse * 0.2).toFixed(2)})`;
+          ctx.fillRect(tx + 4, ty + 4, tileSize - 8, tileSize - 8);
+          ctx.strokeStyle = palette.HAZARD_TELEGRAPH;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 3]);
+          ctx.strokeRect(tx + 4, ty + 4, tileSize - 8, tileSize - 8);
+          ctx.restore();
+
+          // Directional warning triangle on target cell
+          const tcx = tx + tileSize / 2;
+          const tcy = ty + tileSize / 2;
+          ctx.fillStyle = palette.HAZARD_CORE;
+          ctx.font = 'bold 11px "Courier New", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('!', tcx, tcy);
+        }
+
+        const r = hazard.size * 0.46;
+
+        // Ground shadow
+        ctx.fillStyle = palette.PLAYER_SHADOW;
+        ctx.beginPath();
+        ctx.ellipse(hazard.x, hazard.y + r, r * 0.85, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (!hazard.armed) {
+          // Warmup standby state (non-lethal until armed)
+          ctx.save();
+          ctx.globalAlpha = 0.7;
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath();
+          ctx.arc(hazard.x, hazard.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = palette.HAZARD_WARMUP;
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([4, 3]);
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.font = 'bold 10px "Courier New", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillText(`${Math.ceil(hazard.activationRemaining)}`, hazard.x, hazard.y + 1);
+          continue;
+        }
+
+        // Armed hazard body (armored diamond/octagon drone)
+        ctx.fillStyle = palette.HAZARD_BODY;
+        ctx.beginPath();
+        ctx.moveTo(hazard.x, hazard.y - r);
+        ctx.lineTo(hazard.x + r, hazard.y);
+        ctx.lineTo(hazard.x, hazard.y + r);
+        ctx.lineTo(hazard.x - r, hazard.y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle =
+          hazard.phase === 'telegraph' ? palette.HAZARD_TELEGRAPH : palette.HAZARD_RING;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Rotating core beacon
+        const angle = elapsedTime * 5;
+        ctx.fillStyle = palette.HAZARD_CORE;
+        ctx.beginPath();
+        ctx.arc(
+          hazard.x + Math.cos(angle) * 3,
+          hazard.y + Math.sin(angle) * 3,
+          4,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+
+        ctx.font = 'bold 8px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fecaca';
+        ctx.fillText(hazard.id, hazard.x, hazard.y + r + 7);
       }
     }
 

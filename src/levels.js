@@ -132,6 +132,32 @@
           })
         )
       ),
+      hazards: Object.freeze(
+        (spec.hazards || []).map((h) =>
+          Object.freeze({
+            id: h.id,
+            type: h.type || 'patrol_drone',
+            pattern: h.pattern || 'ping_pong',
+            col: h.col,
+            row: h.row,
+            direction: h.direction
+              ? Object.freeze({ dx: h.direction.dx || 0, dy: h.direction.dy || 0 })
+              : Object.freeze({ dx: 0, dy: 1 }),
+            waypoints: Object.freeze(
+              Array.isArray(h.waypoints)
+                ? h.waypoints.map((wp) => Object.freeze({ col: wp.col, row: wp.row }))
+                : []
+            ),
+            stepIntervalSeconds: h.stepIntervalSeconds,
+            stepDurationSeconds: h.stepDurationSeconds,
+            activationDelaySeconds: h.activationDelaySeconds,
+            telegraphDurationSeconds: h.telegraphDurationSeconds,
+            bombFusePenaltySeconds: h.bombFusePenaltySeconds,
+            minFuseAfterShockSeconds: h.minFuseAfterShockSeconds,
+            bombShockCooldownSeconds: h.bombShockCooldownSeconds,
+          })
+        )
+      ),
       limits: Object.freeze({
         timeSeconds: spec.limits.timeSeconds,
         maxMoves: spec.limits.maxMoves,
@@ -437,7 +463,22 @@
       ],
       switches: [{ id: 'S1', col: 3, row: 2, targetGateId: 'G1', mode: 'latch' }],
       gates: [{ id: 'G1', col: 13, row: 5, initiallyOpen: false }],
+      hazards: [
+        {
+          id: 'H1',
+          type: 'patrol_drone',
+          pattern: 'ping_pong',
+          col: 11,
+          row: 8,
+          direction: { dx: 0, dy: -1 },
+          stepIntervalSeconds: 0.75,
+          stepDurationSeconds: 0.22,
+          activationDelaySeconds: 2.5,
+          telegraphDurationSeconds: 0.35,
+        },
+      ],
       limits: { timeSeconds: 110, maxMoves: 220, maxPushes: 80 },
+      mechanics: { hazardsEnabled: true },
     }),
 
     defineLevel({
@@ -490,7 +531,34 @@
         { id: 'G1', col: 14, row: 3, initiallyOpen: false },
         { id: 'G2', col: 14, row: 8, initiallyOpen: false },
       ],
+      hazards: [
+        {
+          id: 'H1',
+          type: 'patrol_drone',
+          pattern: 'ping_pong',
+          col: 7,
+          row: 2,
+          direction: { dx: 0, dy: 1 },
+          stepIntervalSeconds: 0.7,
+          stepDurationSeconds: 0.2,
+          activationDelaySeconds: 2.5,
+          telegraphDurationSeconds: 0.32,
+        },
+        {
+          id: 'H2',
+          type: 'patrol_drone',
+          pattern: 'ping_pong',
+          col: 12,
+          row: 9,
+          direction: { dx: 0, dy: -1 },
+          stepIntervalSeconds: 0.65,
+          stepDurationSeconds: 0.2,
+          activationDelaySeconds: 3.0,
+          telegraphDurationSeconds: 0.32,
+        },
+      ],
       limits: { timeSeconds: 120, maxMoves: 260, maxPushes: 100 },
+      mechanics: { hazardsEnabled: true },
     }),
   ]);
 
@@ -586,6 +654,15 @@
       }
       if (sw.targetSafeZoneId && !safeZoneIds.has(sw.targetSafeZoneId)) {
         errors.push(`Switch ${sw.id} references missing safeZone ${sw.targetSafeZoneId} on level ${level.id}`);
+      }
+    }
+
+    for (const h of level.hazards || []) {
+      if (!inBounds(h.col, h.row) || blockedSet.has(key(h.col, h.row))) {
+        errors.push(`Hazard ${h.id} invalid position on level ${level.id}`);
+      }
+      if (spawn && Math.abs(h.col - spawn.col) + Math.abs(h.row - spawn.row) <= 1) {
+        errors.push(`Hazard ${h.id} spawns too close to playerSpawn on level ${level.id}`);
       }
     }
 

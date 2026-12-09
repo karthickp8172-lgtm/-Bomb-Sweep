@@ -72,6 +72,18 @@
       DESTROY_CRATE_OBSTACLES: true,
     }),
 
+    HAZARD: Object.freeze({
+      SIZE: 30,
+      DEFAULT_STEP_INTERVAL: 0.85,
+      DEFAULT_STEP_DURATION: 0.22,
+      DEFAULT_ACTIVATION_DELAY: 2.5,
+      DEFAULT_TELEGRAPH_DURATION: 0.35,
+      DEFAULT_BOMB_FUSE_PENALTY: 3,
+      MIN_FUSE_AFTER_SHOCK: 2.5,
+      BOMB_SHOCK_COOLDOWN: 2.5,
+      PLAYER_DAMAGE: 1,
+    }),
+
     PALETTE: Object.freeze({
       BG_VOID: '#07090d',
       HUD_BG: '#0b0f17',
@@ -130,6 +142,12 @@
       PLAYER_OUTLINE: '#082f49',
       PLAYER_VISOR: '#fde047',
       PLAYER_DEAD: '#ef4444',
+
+      HAZARD_BODY: '#7f1d1d',
+      HAZARD_RING: '#ef4444',
+      HAZARD_CORE: '#fbbf24',
+      HAZARD_WARMUP: '#94a3b8',
+      HAZARD_TELEGRAPH: '#f97316',
 
       OVERLAY_PAUSE_BG: 'rgba(7, 9, 13, 0.78)',
       ACCENT_AMBER: '#f59e0b',

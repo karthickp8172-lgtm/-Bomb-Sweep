@@ -76,6 +76,13 @@
       return { allowed: false, reason: 'occupied_by_bomb' };
     }
 
+    if (
+      BombSweep.HazardSystem &&
+      BombSweep.HazardSystem.isHazardAt(state, nextCol, nextRow)
+    ) {
+      return { allowed: false, reason: 'occupied_by_hazard' };
+    }
+
     return {
       allowed: true,
       targetCol: nextCol,

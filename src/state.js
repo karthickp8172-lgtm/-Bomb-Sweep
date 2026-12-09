@@ -71,6 +71,7 @@
       this.arena = null;
       this.player = null;
       this.bombs = [];
+      this.hazards = [];
       this.explosions = [];
       this.obstacleEffects = [];
       this.secureEffects = [];
@@ -267,6 +268,13 @@
         width: tileSize,
         height: tileSize,
       }));
+
+      this.hazards = (level.hazards || []).map((hazard) => {
+        if (BombSweep.HazardSystem) {
+          return BombSweep.HazardSystem.createHazardState(hazard, arena, this.config);
+        }
+        return { ...hazard };
+      });
 
       this.limits = { ...level.limits };
       this.score = 0;

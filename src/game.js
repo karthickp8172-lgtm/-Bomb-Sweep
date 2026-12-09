@@ -178,6 +178,11 @@
         return;
       }
 
+      this.updateHazards(dt);
+      if (!this.state.isPlaying()) {
+        return;
+      }
+
       const detonatedBomb = this.updateBombFuses(dt);
       this.updateActiveExplosions(dt);
       if (BombSweep.SafeZoneSystem) {
@@ -410,6 +415,24 @@
       }
 
       return { securedBombs: [], rejectedAttempts: [], allSecured: false };
+    }
+
+    updateHazards(dt) {
+      const HazardSystem = BombSweep.HazardSystem;
+      if (!HazardSystem || !this.state.hazards || this.state.hazards.length === 0) {
+        return;
+      }
+
+      HazardSystem.updateHazards(this.state, this.config, dt, {
+        onHazardWarning: (hazard, target) =>
+          this.emitSound('hazard_warning', { hazardId: hazard.id, target }),
+        onBombShocked: (hazard, bomb) =>
+          this.emitSound('hazard_hit', { hazardId: hazard.id, bombId: bomb.id }),
+        onPlayerKilled: (hazard) => {
+          this.emitSound('hazard_hit', { hazardId: hazard.id });
+          this.triggerGameOver(`Intercepted by Patrol Drone ${hazard.id}!`);
+        },
+      });
     }
 
     updateBombFuses(dt) {
