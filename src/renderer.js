@@ -84,6 +84,7 @@
       this.drawExplosions(ctx, state.explosions, state.arena);
       this.drawSecureEffects(ctx, state.secureEffects);
       this.drawHUD(ctx, state);
+      this.drawGuidedBanners(ctx, state);
 
       if (state.isPaused()) {
         this.drawPauseOverlay(ctx);
@@ -686,6 +687,115 @@
       ctx.font = 'bold 24px "Courier New", monospace';
       ctx.fillStyle = timeColor;
       ctx.fillText(formatTime(state.timeRemaining), LOGICAL_WIDTH - 20, 24);
+    }
+
+    drawGuidedBanners(ctx, state) {
+      const level = state.currentLevelConfig;
+      const arena = state.arena;
+      const { LOGICAL_WIDTH, LOGICAL_HEIGHT, HUD_HEIGHT } = this.config.CANVAS;
+      const palette = this.config.PALETTE;
+
+      const topMargin = arena.offsetY - HUD_HEIGHT;
+      const arenaBottom = arena.offsetY + arena.rows * arena.tileSize;
+      const bottomMargin = LOGICAL_HEIGHT - arenaBottom;
+
+      if (topMargin < 40 || !level || !level.objective) {
+        return;
+      }
+
+      const secured = state.getSecuredCount();
+      const total = state.getTotalBombs();
+      const progressRatio = total > 0 ? Math.min(1, secured / total) : 0;
+      const isComplete = secured === total && total > 0;
+
+      const panelW = Math.min(820, LOGICAL_WIDTH - 48);
+      const panelX = (LOGICAL_WIDTH - panelW) / 2;
+
+      if (topMargin >= 64) {
+        // Full guided objective card in top margin (e.g. Level 1)
+        const topH = Math.min(68, topMargin - 16);
+        const topY = HUD_HEIGHT + Math.floor((topMargin - topH) / 2);
+
+        ctx.fillStyle = '#0d131f';
+        ctx.fillRect(panelX, topY, panelW, topH);
+        ctx.strokeStyle = isComplete ? palette.ACCENT_GREEN : palette.HUD_BORDER;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(panelX, topY, panelW, topH);
+
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 12px "Courier New", monospace';
+        ctx.fillStyle = isComplete ? palette.ACCENT_GREEN : palette.ACCENT_CYAN;
+        ctx.fillText(level.objective.title, panelX + 14, topY + 10);
+
+        ctx.font = '13px "Segoe UI", system-ui, sans-serif';
+        ctx.fillStyle = palette.HUD_VALUE;
+        ctx.fillText(level.objective.text, panelX + 14, topY + 30);
+
+        // Objective progress badge & bar on right
+        ctx.textAlign = 'right';
+        ctx.font = 'bold 12px "Courier New", monospace';
+        ctx.fillStyle = isComplete ? palette.ACCENT_GREEN : palette.ACCENT_AMBER;
+        ctx.fillText(
+          isComplete ? `PROGRESS: ${secured}/${total} SECURED!` : `PROGRESS: ${secured}/${total} SECURED`,
+          panelX + panelW - 14,
+          topY + 10
+        );
+
+        const barW = 148;
+        const barH = 8;
+        const barX = panelX + panelW - 14 - barW;
+        const barY = topY + 33;
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(barX, barY, barW, barH);
+        ctx.fillStyle = isComplete ? palette.ACCENT_GREEN : palette.ACCENT_CYAN;
+        ctx.fillRect(barX, barY, Math.round(barW * progressRatio), barH);
+      } else {
+        // Compact single-line objective strip for medium-height levels
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 12px "Courier New", monospace';
+        ctx.fillStyle = palette.ACCENT_CYAN;
+        ctx.fillText(
+          `${level.objective.title}: ${level.objective.text}`,
+          LOGICAL_WIDTH / 2,
+          HUD_HEIGHT + topMargin / 2
+        );
+      }
+
+      if (bottomMargin >= 64) {
+        // Full instructions & efficiency bonus card in bottom margin (e.g. Level 1)
+        const botH = Math.min(68, bottomMargin - 16);
+        const botY = arenaBottom + Math.floor((bottomMargin - botH) / 2);
+
+        ctx.fillStyle = '#0d131f';
+        ctx.fillRect(panelX, botY, panelW, botH);
+        ctx.strokeStyle = palette.HUD_BORDER;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(panelX, botY, panelW, botH);
+
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 12px "Courier New", monospace';
+        ctx.fillStyle = palette.ACCENT_AMBER;
+        ctx.fillText('INSTRUCTIONS & CONTROLS', panelX + 14, botY + 10);
+
+        ctx.font = '12px "Segoe UI", system-ui, sans-serif';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(level.instructions, panelX + 14, botY + 29);
+
+        if (level.efficiencyBonus) {
+          const b = level.efficiencyBonus;
+          ctx.textAlign = 'right';
+          ctx.font = 'bold 11px "Courier New", monospace';
+          ctx.fillStyle = palette.ACCENT_GREEN;
+          ctx.fillText(
+            `BONUS +${b.bonusPoints}: <=${b.maxMovesForBonus} MOVES & <=${b.maxPushesForBonus} PUSHES`,
+            panelX + panelW - 14,
+            botY + 10
+          );
+        }
+      }
     }
 
     drawPauseOverlay(ctx) {

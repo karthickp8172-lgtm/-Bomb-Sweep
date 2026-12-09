@@ -186,6 +186,18 @@
           ? `Sector ${summary.levelName} secured! Level ${summary.newlyUnlockedLevelId} is now unlocked.`
           : `Sector ${summary.levelName} secured!`;
 
+        const bonusRow = summary.efficiencyBonusLabel
+          ? `
+          <div class="result-stat-item" style="grid-column: span 2;">
+            <span class="result-stat-label">${summary.efficiencyBonusLabel}</span>
+            <span class="result-stat-value">${
+              summary.efficiencyBonusAwarded
+                ? `+${summary.efficiencyBonusPoints} PTS`
+                : `0 PTS (${summary.efficiencyBonusTargets})`
+            }</span>
+          </div>`
+          : '';
+
         resultStats.innerHTML = `
           <div class="result-stat-item">
             <span class="result-stat-label">SCORE</span>
@@ -203,6 +215,7 @@
             <span class="result-stat-label">PUSHES USED</span>
             <span class="result-stat-value">${summary.pushesUsed || 0}/${state.limits.maxPushes}</span>
           </div>
+          ${bonusRow}
         `;
 
         resultNextButton.textContent = 'Continue';

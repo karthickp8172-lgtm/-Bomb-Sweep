@@ -124,6 +124,21 @@
         maxMoves: spec.limits.maxMoves,
         maxPushes: spec.limits.maxPushes,
       }),
+      objective: Object.freeze({
+        title: (spec.objective && spec.objective.title) || `OBJECTIVE // ${spec.name.toUpperCase()}`,
+        text: (spec.objective && spec.objective.text) || spec.description || '',
+      }),
+      instructions:
+        spec.instructions ||
+        'Use WASD or Arrow Keys to move and push bombs into green SAFE zones. Press R to restart.',
+      efficiencyBonus: spec.efficiencyBonus
+        ? Object.freeze({
+            label: spec.efficiencyBonus.label || 'EFFICIENCY BONUS',
+            maxMovesForBonus: spec.efficiencyBonus.maxMovesForBonus,
+            maxPushesForBonus: spec.efficiencyBonus.maxPushesForBonus,
+            bonusPoints: spec.efficiencyBonus.bonusPoints,
+          })
+        : null,
       // Clean interface hooks for future phases (special bombs, hazards, timed gates)
       mechanics: Object.freeze(
         Object.assign(
@@ -145,27 +160,47 @@
   const LEVELS = Object.freeze([
     defineLevel({
       id: 1,
-      name: 'Loading Bay',
+      name: 'Bomb Basics',
       difficulty: 'EASY',
-      description: 'Push both timed bombs into the green safe zones before detonation.',
-      grid: { cols: 14, rows: 9, tileSize: 48 },
+      description: 'Push the timed bomb into the green SAFE zone before detonation.',
+      blastRadius: 1,
+      grid: { cols: 12, rows: 8, tileSize: 48 },
       playerSpawn: { col: 2, row: 4, facing: 'right' },
       bombs: [
-        { id: 'B1', col: 5, row: 3, fuseDuration: 32, type: 'standard' },
-        { id: 'B2', col: 5, row: 5, fuseDuration: 38, type: 'standard' },
+        {
+          id: 'B1',
+          col: 5,
+          row: 4,
+          fuseDuration: 45,
+          fuseRule: 'on_spawn',
+          blastRadius: 1,
+          type: 'standard',
+        },
       ],
-      safeZones: [
-        { id: 'Z1', col: 10, row: 2, label: 'SAFE A' },
-        { id: 'Z2', col: 10, row: 6, label: 'SAFE B' },
-      ],
+      safeZones: [{ id: 'Z1', col: 9, row: 4, label: 'SAFE' }],
       walls: [
-        { col: 4, row: 1 },
-        { col: 4, row: 7 },
+        { col: 3, row: 1 },
+        { col: 3, row: 6 },
       ],
-      obstacles: [{ col: 8, row: 4, kind: 'crate' }],
+      obstacles: [
+        { col: 7, row: 2, kind: 'crate' },
+        { col: 7, row: 5, kind: 'crate' },
+      ],
       switches: [],
       gates: [],
-      limits: { timeSeconds: 90, maxMoves: 120, maxPushes: 40 },
+      limits: { timeSeconds: 90, maxMoves: 80, maxPushes: 25 },
+      objective: {
+        title: 'OBJECTIVE // BOMB BASICS',
+        text: 'Push the timed bomb (B1) into the green SAFE zone before its 45s fuse expires.',
+      },
+      instructions:
+        'Move with WASD or Arrow Keys. Walk behind B1 and push it right into SAFE. Press R to restart.',
+      efficiencyBonus: {
+        label: 'EFFICIENCY BONUS',
+        maxMovesForBonus: 18,
+        maxPushesForBonus: 8,
+        bonusPoints: 300,
+      },
     }),
 
     defineLevel({

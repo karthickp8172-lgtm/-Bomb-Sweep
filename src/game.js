@@ -376,10 +376,24 @@
     }
 
     completeLevel() {
+      const level = this.state.currentLevelConfig;
       const timeBonus = Math.round(
         this.state.timeRemaining * this.config.BOMB.SCORE_PER_TIME_SECOND
       );
       this.state.score += timeBonus;
+
+      let efficiencyBonusPoints = 0;
+      let efficiencyBonusAwarded = false;
+      const bonusCfg = level && level.efficiencyBonus;
+      if (
+        bonusCfg &&
+        this.state.movesUsed <= bonusCfg.maxMovesForBonus &&
+        this.state.pushesUsed <= bonusCfg.maxPushesForBonus
+      ) {
+        efficiencyBonusPoints = bonusCfg.bonusPoints;
+        efficiencyBonusAwarded = true;
+        this.state.score += efficiencyBonusPoints;
+      }
 
       let progressResult = {
         completedLevelId: this.state.currentLevelId,
@@ -394,11 +408,17 @@
 
       this.state.completionSummary = {
         levelId: this.state.currentLevelId,
-        levelName: this.state.currentLevelConfig.name,
+        levelName: level.name,
         score: this.state.score,
         timeRemaining: this.state.timeRemaining,
         movesUsed: this.state.movesUsed,
         pushesUsed: this.state.pushesUsed,
+        efficiencyBonusPoints,
+        efficiencyBonusAwarded,
+        efficiencyBonusLabel: bonusCfg ? bonusCfg.label : null,
+        efficiencyBonusTargets: bonusCfg
+          ? `<= ${bonusCfg.maxMovesForBonus} moves, <= ${bonusCfg.maxPushesForBonus} pushes`
+          : null,
         newlyUnlockedLevelId: progressResult.newlyUnlockedLevelId,
         hasNextLevel: Boolean(
           this.state.levelRegistry.getNextLevel(this.state.currentLevelId)
