@@ -7,6 +7,7 @@
     TITLE: 'TITLE',
     LEVEL_SELECT: 'LEVEL_SELECT',
     ACHIEVEMENTS: 'ACHIEVEMENTS',
+    SETTINGS: 'SETTINGS',
     PLAYING: 'PLAYING',
     PAUSED: 'PAUSED',
     LEVEL_COMPLETE: 'LEVEL_COMPLETE',
@@ -76,6 +77,10 @@
       this.explosions = [];
       this.obstacleEffects = [];
       this.secureEffects = [];
+      this.particles = [];
+      this.screenShake = BombSweep.EffectsSystem
+        ? BombSweep.EffectsSystem.createShakeState()
+        : { intensity: 0, remaining: 0, duration: 0, offsetX: 0, offsetY: 0 };
       this.obstacles = {};
       this.detonatedBombIds = new Set();
       this.safeZones = [];
@@ -219,6 +224,10 @@
       this.explosions = [];
       this.obstacleEffects = [];
       this.secureEffects = [];
+      this.particles = [];
+      this.screenShake = BombSweep.EffectsSystem
+        ? BombSweep.EffectsSystem.createShakeState()
+        : { intensity: 0, remaining: 0, duration: 0, offsetX: 0, offsetY: 0 };
       this.detonatedBombIds = new Set();
 
       this.safeZones = level.safeZones.map((zone) => {
@@ -353,6 +362,10 @@
 
     isAchievements() {
       return this.mode === GAME_MODES.ACHIEVEMENTS;
+    }
+
+    isSettings() {
+      return this.mode === GAME_MODES.SETTINGS;
     }
 
     isPlaying() {

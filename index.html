@@ -33,6 +33,9 @@
               <button id="achievements-btn" class="secondary-btn" type="button">
                 Achievements
               </button>
+              <button id="settings-btn" class="secondary-btn" type="button">
+                Settings
+              </button>
             </div>
 
             <div class="controls-card" aria-label="Controls">
@@ -127,6 +130,66 @@
           <div class="hazard-strip" aria-hidden="true"></div>
         </div>
 
+        <!-- Settings Overlay -->
+        <div id="settings-screen" class="overlay-screen settings-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
+          <div class="hazard-strip" aria-hidden="true"></div>
+
+          <div class="panel-content">
+            <div class="panel-header">
+              <div>
+                <p class="arcade-badge">SYSTEM PREFERENCES</p>
+                <h2 id="settings-heading" class="panel-title">AUDIO &amp; DISPLAY</h2>
+              </div>
+              <p class="progress-summary">SAVED LOCALLY</p>
+            </div>
+
+            <div class="settings-grid">
+              <label class="setting-row" for="music-volume-slider">
+                <div class="setting-info">
+                  <span class="setting-label">MUSIC VOLUME</span>
+                  <span id="music-volume-value" class="setting-value">35%</span>
+                </div>
+                <input id="music-volume-slider" class="setting-slider" type="range" min="0" max="100" value="35" />
+              </label>
+
+              <label class="setting-row" for="sfx-volume-slider">
+                <div class="setting-info">
+                  <span class="setting-label">SFX VOLUME</span>
+                  <span id="sfx-volume-value" class="setting-value">70%</span>
+                </div>
+                <input id="sfx-volume-slider" class="setting-slider" type="range" min="0" max="100" value="70" />
+              </label>
+
+              <div class="setting-row setting-toggle-row">
+                <div class="setting-info">
+                  <span class="setting-label">MUTE ALL AUDIO</span>
+                  <span class="setting-desc">Silences music and sound effects</span>
+                </div>
+                <button id="mute-toggle" class="toggle-btn" type="button" aria-pressed="false">OFF</button>
+              </div>
+
+              <div class="setting-row setting-toggle-row">
+                <div class="setting-info">
+                  <span class="setting-label">REDUCED MOTION</span>
+                  <span class="setting-desc">Disables screen shake and reduces particles &amp; flashes</span>
+                </div>
+                <button id="reduced-motion-toggle" class="toggle-btn" type="button" aria-pressed="false">OFF</button>
+              </div>
+            </div>
+
+            <div class="panel-footer">
+              <button id="test-sfx-btn" class="secondary-btn" type="button">
+                Test Sound
+              </button>
+              <button id="settings-back-btn" class="secondary-btn" type="button">
+                Return to Menu
+              </button>
+            </div>
+          </div>
+
+          <div class="hazard-strip" aria-hidden="true"></div>
+        </div>
+
         <!-- Sector Entry Transition Banner -->
         <div id="level-transition" class="level-transition is-hidden" aria-live="polite">
           <p id="transition-badge" class="arcade-badge">SECTOR DEPLOYMENT</p>
@@ -160,6 +223,7 @@
   <script defer src="src/scoring.js"></script>
   <script defer src="src/achievements.js"></script>
   <script defer src="src/audio.js"></script>
+  <script defer src="src/effects.js"></script>
   <script defer src="src/safeZones.js"></script>
   <script defer src="src/hazards.js"></script>
   <script defer src="src/state.js"></script>

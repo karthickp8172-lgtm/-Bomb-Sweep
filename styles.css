@@ -91,10 +91,18 @@ body {
   background: rgba(9, 12, 18, 0.93);
   backdrop-filter: blur(4px);
   z-index: 10;
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
 }
 
 .overlay-screen.is-hidden {
-  display: none;
+  display: flex !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.985);
 }
 
 .hazard-strip {
@@ -642,6 +650,103 @@ kbd {
   font-family: var(--font-mono);
   font-size: 0.76rem;
   color: #bbf7d0;
+}
+
+/* Settings Panel */
+.settings-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  justify-content: center;
+}
+
+.setting-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-steel);
+  border-radius: 5px;
+}
+
+.setting-toggle-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.setting-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.setting-toggle-row .setting-info {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.setting-label {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+}
+
+.setting-value {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--accent-cyan);
+}
+
+.setting-desc {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.setting-slider {
+  width: 100%;
+  accent-color: var(--accent-amber);
+  cursor: pointer;
+}
+
+.toggle-btn {
+  min-width: 72px;
+  padding: 7px 14px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  background: #0b0f17;
+  border: 2px solid #475569;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.toggle-btn.is-active {
+  color: #090d14;
+  background: var(--accent-amber);
+  border-color: #fde68a;
+}
+
+.toggle-btn:focus-visible,
+.setting-slider:focus-visible {
+  outline: 3px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+body.reduced-motion *,
+body.reduced-motion *::before,
+body.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
 }
 
 /* Sector Entry Transition Banner */

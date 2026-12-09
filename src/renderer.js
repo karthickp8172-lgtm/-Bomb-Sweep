@@ -27,6 +27,11 @@
       this.config = config;
       this.scaleX = 1;
       this.scaleY = 1;
+      this.reducedMotion = false;
+    }
+
+    setReducedMotion(reduced) {
+      this.reducedMotion = Boolean(reduced);
     }
 
     resize() {
@@ -66,13 +71,24 @@
 
     render(state) {
       const ctx = this.ctx;
-      const { LOGICAL_WIDTH, LOGICAL_HEIGHT } = this.config.CANVAS;
+      const { LOGICAL_WIDTH, LOGICAL_HEIGHT, HUD_HEIGHT } = this.config.CANVAS;
 
       ctx.save();
       ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
 
       ctx.fillStyle = this.config.PALETTE.BG_VOID;
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+      // Clip & apply screen shake only to the arena world (never obscure or shake HUD)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, HUD_HEIGHT, LOGICAL_WIDTH, LOGICAL_HEIGHT - HUD_HEIGHT);
+      ctx.clip();
+
+      const shake = !this.reducedMotion && state.screenShake ? state.screenShake : null;
+      if (shake && (shake.offsetX !== 0 || shake.offsetY !== 0)) {
+        ctx.translate(shake.offsetX, shake.offsetY);
+      }
 
       this.drawArena(ctx, state.arena, state.obstacles);
       this.drawObstacleEffects(ctx, state.obstacleEffects, state.arena);
@@ -83,7 +99,10 @@
       this.drawHazards(ctx, state.hazards, state.arena, state.elapsedTime);
       this.drawPlayer(ctx, state.player);
       this.drawExplosions(ctx, state.explosions, state.arena);
+      this.drawParticles(ctx, state.particles);
       this.drawSecureEffects(ctx, state.secureEffects);
+      ctx.restore();
+
       this.drawHUD(ctx, state);
       this.drawGuidedBanners(ctx, state);
 
@@ -388,10 +407,10 @@
           !isCritical &&
           bomb.fuseRemaining <= WARNING_THRESHOLD_SECONDS;
 
-        // Pulsing warning halo as detonation approaches
+        // Pulsing warning halo as detonation approaches (steady in reduced-motion mode)
         if (isCritical || isWarning) {
           const pulseSpeed = isCritical ? 18 : 8;
-          const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * pulseSpeed);
+          const pulse = this.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(elapsedTime * pulseSpeed);
           const haloRadius = radius + 4 + pulse * (isCritical ? 6 : 3);
           ctx.fillStyle = isCritical
             ? `rgba(239, 68, 68, ${(0.22 + pulse * 0.28).toFixed(2)})`
@@ -399,6 +418,16 @@
           ctx.beginPath();
           ctx.arc(bomb.x, bomb.y, haloRadius, 0, Math.PI * 2);
           ctx.fill();
+
+          if (isCritical) {
+            // Subtle cardinal danger direction ticks around critical bomb
+            const tickDist = radius + 8;
+            ctx.fillStyle = palette.BOMB_FUSE_URGENT;
+            ctx.fillRect(bomb.x - 1.5, bomb.y - tickDist - 3, 3, 4);
+            ctx.fillRect(bomb.x - 1.5, bomb.y + tickDist - 1, 3, 4);
+            ctx.fillRect(bomb.x - tickDist - 3, bomb.y - 1.5, 4, 3);
+            ctx.fillRect(bomb.x + tickDist - 1, bomb.y - 1.5, 4, 3);
+          }
         }
 
         // Shadow
@@ -567,6 +596,28 @@
         ctx.fillText(effect.label, effect.x + 1, riseY + 1);
         ctx.fillStyle = isSuccess ? palette.SAFE_ZONE_ACTIVE : '#fca5a5';
         ctx.fillText(effect.label, effect.x, riseY);
+        ctx.restore();
+      }
+    }
+
+    drawParticles(ctx, particles) {
+      if (!particles || particles.length === 0) {
+        return;
+      }
+
+      for (let i = 0; i < particles.length; i += 1) {
+        const p = particles[i];
+        const alpha = Math.max(0, 1 - p.elapsed / p.life);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        if (p.shape === 'circle') {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        }
         ctx.restore();
       }
     }

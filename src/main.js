@@ -23,6 +23,7 @@
     const startButton = document.getElementById('start-btn');
     const levelSelectButton = document.getElementById('level-select-btn');
     const achievementsButton = document.getElementById('achievements-btn');
+    const settingsButton = document.getElementById('settings-btn');
 
     const levelSelectScreen = document.getElementById('level-select-screen');
     const levelGrid = document.getElementById('level-grid');
@@ -37,6 +38,16 @@
     const achievementsSummary = document.getElementById('achievements-summary');
     const achievementsPoints = document.getElementById('achievements-points');
     const achievementsBackButton = document.getElementById('achievements-back-btn');
+
+    const settingsScreen = document.getElementById('settings-screen');
+    const musicVolumeSlider = document.getElementById('music-volume-slider');
+    const musicVolumeValue = document.getElementById('music-volume-value');
+    const sfxVolumeSlider = document.getElementById('sfx-volume-slider');
+    const sfxVolumeValue = document.getElementById('sfx-volume-value');
+    const muteToggle = document.getElementById('mute-toggle');
+    const reducedMotionToggle = document.getElementById('reduced-motion-toggle');
+    const testSfxButton = document.getElementById('test-sfx-btn');
+    const settingsBackButton = document.getElementById('settings-back-btn');
 
     const levelTransition = document.getElementById('level-transition');
     const transitionTitle = document.getElementById('transition-title');
@@ -74,7 +85,9 @@
     const achievements = BombSweep.AchievementManager
       ? new BombSweep.AchievementManager(config.GAME.ACHIEVEMENTS_STORAGE_KEY)
       : null;
-    const audio = BombSweep.AudioManager ? new BombSweep.AudioManager() : null;
+    const audio = BombSweep.AudioManager
+      ? new BombSweep.AudioManager({ storageKey: config.GAME.SETTINGS_STORAGE_KEY })
+      : null;
     const state = new BombSweep.StateManager(config, levelRegistry);
     const renderer = new BombSweep.Renderer(canvas, stageElement, frameElement, config);
 
@@ -488,12 +501,50 @@
       }
     }
 
+    function syncSettingsUI(settings) {
+      if (!settings) {
+        return;
+      }
+      const musicPct = Math.round(settings.musicVolume * 100);
+      const sfxPct = Math.round(settings.sfxVolume * 100);
+
+      if (musicVolumeSlider) {
+        musicVolumeSlider.value = String(musicPct);
+      }
+      if (musicVolumeValue) {
+        musicVolumeValue.textContent = `${musicPct}%`;
+      }
+      if (sfxVolumeSlider) {
+        sfxVolumeSlider.value = String(sfxPct);
+      }
+      if (sfxVolumeValue) {
+        sfxVolumeValue.textContent = `${sfxPct}%`;
+      }
+      if (muteToggle) {
+        muteToggle.textContent = settings.muted ? 'ON' : 'OFF';
+        muteToggle.classList.toggle('is-active', settings.muted);
+        muteToggle.setAttribute('aria-pressed', String(settings.muted));
+      }
+      if (reducedMotionToggle) {
+        reducedMotionToggle.textContent = settings.reducedMotion ? 'ON' : 'OFF';
+        reducedMotionToggle.classList.toggle('is-active', settings.reducedMotion);
+        reducedMotionToggle.setAttribute('aria-pressed', String(settings.reducedMotion));
+      }
+      renderer.setReducedMotion(settings.reducedMotion);
+      if (document.body) {
+        document.body.classList.toggle('reduced-motion', settings.reducedMotion);
+      }
+    }
+
     function syncScreens(mode) {
       const MODES = BombSweep.GAME_MODES;
       titleScreen.classList.toggle('is-hidden', mode !== MODES.TITLE);
       levelSelectScreen.classList.toggle('is-hidden', mode !== MODES.LEVEL_SELECT);
       if (achievementsScreen) {
         achievementsScreen.classList.toggle('is-hidden', mode !== MODES.ACHIEVEMENTS);
+      }
+      if (settingsScreen) {
+        settingsScreen.classList.toggle('is-hidden', mode !== MODES.SETTINGS);
       }
       levelResultScreen.classList.toggle(
         'is-hidden',
@@ -521,6 +572,10 @@
         renderAchievementsGrid();
       }
 
+      if (mode === MODES.SETTINGS && audio) {
+        syncSettingsUI(audio.getSettings());
+      }
+
       if (
         mode === MODES.LEVEL_COMPLETE ||
         mode === MODES.LEVEL_FAILED ||
@@ -533,6 +588,13 @@
     state.onModeChange((nextMode) => {
       syncScreens(nextMode);
     });
+
+    if (audio) {
+      audio.onSettingsChange((settings) => {
+        syncSettingsUI(settings);
+      });
+      syncSettingsUI(audio.getSettings());
+    }
 
     startButton.addEventListener('click', () => {
       launchLevelWithTransition();
@@ -551,6 +613,52 @@
     if (achievementsBackButton) {
       achievementsBackButton.addEventListener('click', () => {
         game.returnToTitle();
+      });
+    }
+
+    if (settingsButton) {
+      settingsButton.addEventListener('click', () => {
+        game.openSettings();
+      });
+    }
+
+    if (settingsBackButton) {
+      settingsBackButton.addEventListener('click', () => {
+        game.returnToTitle();
+      });
+    }
+
+    if (musicVolumeSlider && audio) {
+      musicVolumeSlider.addEventListener('input', (event) => {
+        audio.unlock();
+        audio.setMusicVolume(Number(event.target.value) / 100);
+      });
+    }
+
+    if (sfxVolumeSlider && audio) {
+      sfxVolumeSlider.addEventListener('input', (event) => {
+        audio.unlock();
+        audio.setSfxVolume(Number(event.target.value) / 100);
+      });
+    }
+
+    if (muteToggle && audio) {
+      muteToggle.addEventListener('click', () => {
+        audio.unlock();
+        audio.setMuted(!audio.getSettings().muted);
+      });
+    }
+
+    if (reducedMotionToggle && audio) {
+      reducedMotionToggle.addEventListener('click', () => {
+        audio.setReducedMotion(!audio.getSettings().reducedMotion);
+      });
+    }
+
+    if (testSfxButton && audio) {
+      testSfxButton.addEventListener('click', () => {
+        audio.unlock();
+        audio.play('bomb_secured');
       });
     }
 

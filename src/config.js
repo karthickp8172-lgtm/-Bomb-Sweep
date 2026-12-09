@@ -34,6 +34,15 @@
       MAX_DELTA_SECONDS: 0.05,
       STORAGE_KEY: 'bomb_sweep_progress_v1',
       ACHIEVEMENTS_STORAGE_KEY: 'bomb_sweep_achievements_v1',
+      SETTINGS_STORAGE_KEY: 'bomb_sweep_settings_v1',
+    }),
+
+    EFFECTS: Object.freeze({
+      MAX_PARTICLES: 120,
+      SHAKE_INTENSITY_MULTIPLIER: 1.0,
+      MAX_SHAKE_PX: 10,
+      EXPLOSION_SHAKE_INTENSITY: 7,
+      EXPLOSION_SHAKE_DURATION: 0.32,
     }),
 
     SCORING: Object.freeze({

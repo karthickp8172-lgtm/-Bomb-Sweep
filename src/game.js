@@ -26,6 +26,14 @@
       }
     }
 
+    isReducedMotion() {
+      return Boolean(
+        this.audio &&
+          typeof this.audio.getSettings === 'function' &&
+          this.audio.getSettings().reducedMotion
+      );
+    }
+
     init() {
       this.renderer.resize();
       this.input.attach();
@@ -72,27 +80,49 @@
       this.state.setMode(BombSweep.GAME_MODES.PLAYING);
       this.lastTimestamp = 0;
       this.startLoop();
+      if (this.audio && typeof this.audio.startMusic === 'function') {
+        this.audio.startMusic();
+      }
       return true;
     }
 
     restartLevel() {
-      if (this.state.isTitle() || this.state.isLevelSelect()) {
+      if (
+        this.state.isTitle() ||
+        this.state.isLevelSelect() ||
+        this.state.isAchievements() ||
+        this.state.isSettings()
+      ) {
         return;
       }
       this.state.resetSession();
       this.input.clear();
       this.state.setMode(BombSweep.GAME_MODES.PLAYING);
       this.lastTimestamp = 0;
+      if (this.audio && typeof this.audio.startMusic === 'function') {
+        this.audio.startMusic();
+      }
     }
 
     openLevelSelect() {
       this.input.clear();
+      if (this.audio && typeof this.audio.stopMusic === 'function') {
+        this.audio.stopMusic();
+      }
       this.state.setMode(BombSweep.GAME_MODES.LEVEL_SELECT);
     }
 
     openAchievements() {
       this.input.clear();
+      if (this.audio && typeof this.audio.stopMusic === 'function') {
+        this.audio.stopMusic();
+      }
       this.state.setMode(BombSweep.GAME_MODES.ACHIEVEMENTS);
+    }
+
+    openSettings() {
+      this.input.clear();
+      this.state.setMode(BombSweep.GAME_MODES.SETTINGS);
     }
 
     nextLevel() {
@@ -107,10 +137,16 @@
     togglePause() {
       if (this.state.isPlaying()) {
         this.input.clear();
+        if (this.audio && typeof this.audio.stopMusic === 'function') {
+          this.audio.stopMusic();
+        }
         this.state.setMode(BombSweep.GAME_MODES.PAUSED);
       } else if (this.state.isPaused()) {
         this.input.clear();
         this.lastTimestamp = 0;
+        if (this.audio && typeof this.audio.startMusic === 'function') {
+          this.audio.startMusic();
+        }
         this.state.setMode(BombSweep.GAME_MODES.PLAYING);
       }
     }
@@ -120,6 +156,9 @@
         return;
       }
       this.input.clear();
+      if (this.audio && typeof this.audio.stopMusic === 'function') {
+        this.audio.stopMusic();
+      }
       if (this.progress) {
         this.state.loadLevel(this.progress.getSelectedLevelId());
       } else {
@@ -162,6 +201,11 @@
 
       if (this.state.pendingOutcome) {
         this.updateActiveExplosions(dt);
+        if (BombSweep.EffectsSystem) {
+          BombSweep.EffectsSystem.update(this.state, this.config, dt, {
+            reducedMotion: this.isReducedMotion(),
+          });
+        }
         this.state.pendingOutcome.delay -= dt;
         if (this.state.pendingOutcome.delay <= 0) {
           const outcome = this.state.pendingOutcome;
@@ -197,6 +241,11 @@
       if (BombSweep.SafeZoneSystem) {
         BombSweep.SafeZoneSystem.updateEffects(this.state, dt);
       }
+      if (BombSweep.EffectsSystem) {
+        BombSweep.EffectsSystem.update(this.state, this.config, dt, {
+          reducedMotion: this.isReducedMotion(),
+        });
+      }
 
       if (
         detonatedBomb &&
@@ -222,7 +271,7 @@
         const dir = this.input.consumeBufferedDirection() || this.input.getGridDirection();
         if (dir) {
           const stepRes = GridMovement.tryStep(this.state, this.config, dir);
-          this.handleBlockedResourceStep(stepRes);
+          this.handleStepFeedback(stepRes);
         }
       }
 
@@ -248,7 +297,7 @@
             this.input.consumeBufferedDirection() || this.input.getGridDirection();
           if (nextDir) {
             const stepRes = GridMovement.tryStep(this.state, this.config, nextDir);
-            this.handleBlockedResourceStep(stepRes);
+            this.handleStepFeedback(stepRes);
             if (stepRes.moved && motionRes.leftoverDt > 0) {
               GridMovement.updateMotion(this.state, motionRes.leftoverDt, {
                 onBombStepComplete: () => {
@@ -264,6 +313,21 @@
           }
         }
       }
+    }
+
+    handleStepFeedback(stepRes) {
+      if (!stepRes) {
+        return;
+      }
+      if (stepRes.moved) {
+        if (stepRes.pushedBomb) {
+          this.emitSound('bomb_push', { bombId: stepRes.pushedBomb.id });
+        } else {
+          this.emitSound('move');
+        }
+        return;
+      }
+      this.handleBlockedResourceStep(stepRes);
     }
 
     handleBlockedResourceStep(stepRes) {
@@ -364,6 +428,7 @@
       }
 
       if (safeZoneActivated) {
+        this.emitSound('safe_zone_activate');
         this.updateSafeZones();
       }
     }
@@ -416,6 +481,19 @@
         const result = SafeZoneSystem.processBombCaptures(this.state, this.config);
         if (result.securedBombs.length > 0) {
           this.emitSound('bomb_secured', { count: result.securedBombs.length });
+          if (BombSweep.EffectsSystem) {
+            const reduced = this.isReducedMotion();
+            for (let i = 0; i < result.securedBombs.length; i += 1) {
+              const item = result.securedBombs[i];
+              BombSweep.EffectsSystem.spawnSecuredParticles(
+                this.state,
+                this.config,
+                item.zone.centerX,
+                item.zone.centerY,
+                { reducedMotion: reduced }
+              );
+            }
+          }
         }
         if (result.allSecured) {
           this.completeLevel();
@@ -449,14 +527,68 @@
       });
     }
 
+    getExplosionHooks() {
+      const EffectsSystem = BombSweep.EffectsSystem;
+      const reduced = this.isReducedMotion();
+      const effectsCfg = this.config.EFFECTS || {};
+
+      return {
+        onExplosion: (exp) => {
+          this.emitSound('explosion', exp);
+          if (EffectsSystem) {
+            EffectsSystem.triggerShake(
+              this.state,
+              this.config,
+              effectsCfg.EXPLOSION_SHAKE_INTENSITY || 7,
+              effectsCfg.EXPLOSION_SHAKE_DURATION || 0.32,
+              { reducedMotion: reduced }
+            );
+            EffectsSystem.spawnExplosionParticles(
+              this.state,
+              this.config,
+              this.state.arena,
+              exp,
+              { reducedMotion: reduced }
+            );
+          }
+        },
+        onObstacleDamaged: (obs) => {
+          this.emitSound('obstacle_hit', obs);
+          if (EffectsSystem) {
+            EffectsSystem.spawnObstacleParticles(
+              this.state,
+              this.config,
+              this.state.arena,
+              obs.col,
+              obs.row,
+              false,
+              { reducedMotion: reduced }
+            );
+          }
+        },
+        onObstacleDestroyed: (obs) => {
+          this.emitSound('obstacle_destroy', obs);
+          if (EffectsSystem) {
+            EffectsSystem.spawnObstacleParticles(
+              this.state,
+              this.config,
+              this.state.arena,
+              obs.col,
+              obs.row,
+              true,
+              { reducedMotion: reduced }
+            );
+          }
+        },
+      };
+    }
+
     updateBombFuses(dt) {
       const ExplosionSystem = BombSweep.ExplosionSystem;
       let firstDetonated = null;
-      const hooks = {
-        onExplosion: (exp) => this.emitSound('explosion', exp),
-        onObstacleDamaged: (obs) => this.emitSound('obstacle_hit', obs),
-        onObstacleDestroyed: (obs) => this.emitSound('obstacle_destroy', obs),
-      };
+      const hooks = this.getExplosionHooks();
+      const criticalSec = this.config.BOMB.CRITICAL_THRESHOLD_SECONDS || 5;
+      let warnedThisTick = false;
 
       for (let i = 0; i < this.state.bombs.length; i += 1) {
         const bomb = this.state.bombs[i];
@@ -464,7 +596,20 @@
           continue;
         }
 
+        const prevWhole = Math.ceil(bomb.fuseRemaining);
         bomb.fuseRemaining = Math.max(0, bomb.fuseRemaining - dt);
+        const nextWhole = Math.ceil(bomb.fuseRemaining);
+
+        if (
+          !warnedThisTick &&
+          nextWhole < prevWhole &&
+          nextWhole > 0 &&
+          nextWhole <= criticalSec
+        ) {
+          warnedThisTick = true;
+          this.emitSound('countdown_warn', { bombId: bomb.id, seconds: nextWhole });
+        }
+
         if (bomb.fuseRemaining <= 0) {
           ExplosionSystem.detonateBomb(this.state, this.config, bomb, hooks);
           if (!firstDetonated) {
@@ -478,10 +623,9 @@
 
     updateActiveExplosions(dt) {
       const ExplosionSystem = BombSweep.ExplosionSystem;
+      const hooks = this.getExplosionHooks();
       ExplosionSystem.updateExplosions(this.state, this.config, dt, {
-        onExplosion: (exp) => this.emitSound('explosion', exp),
-        onObstacleDamaged: (obs) => this.emitSound('obstacle_hit', obs),
-        onObstacleDestroyed: (obs) => this.emitSound('obstacle_destroy', obs),
+        ...hooks,
         onPlayerKilled: (explosion) => {
           this.input.clear();
           this.state.pendingOutcome = {
@@ -607,6 +751,10 @@
         ),
       };
 
+      this.emitSound('level_complete', { levelId: this.state.currentLevelId });
+      if (this.audio && typeof this.audio.stopMusic === 'function') {
+        this.audio.stopMusic();
+      }
       this.input.clear();
       this.state.setMode(BombSweep.GAME_MODES.LEVEL_COMPLETE);
     }
@@ -614,6 +762,10 @@
     failLevel(reason) {
       if (BombSweep.ScoringSystem) {
         BombSweep.ScoringSystem.resetCombo(this.state);
+      }
+      this.emitSound('level_fail', { reason });
+      if (this.audio && typeof this.audio.stopMusic === 'function') {
+        this.audio.stopMusic();
       }
       this.state.failureReason = reason;
       this.input.clear();
@@ -623,6 +775,10 @@
     triggerGameOver(reason) {
       if (BombSweep.ScoringSystem) {
         BombSweep.ScoringSystem.resetCombo(this.state);
+      }
+      this.emitSound('level_fail', { reason });
+      if (this.audio && typeof this.audio.stopMusic === 'function') {
+        this.audio.stopMusic();
       }
       this.state.failureReason = reason;
       this.input.clear();
@@ -636,6 +792,9 @@
     destroy() {
       this.stopLoop();
       this.input.destroy();
+      if (this.audio && typeof this.audio.destroy === 'function') {
+        this.audio.destroy();
+      }
     }
   }
 
