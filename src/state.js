@@ -82,6 +82,9 @@
       this.obstacleEffects = [];
       this.secureEffects = [];
       this.particles = [];
+      this.chainArcs = [];
+      this.lightFlashes = [];
+      this.fuseSparkAccumulator = 0;
       this.screenShake = BombSweep.EffectsSystem
         ? BombSweep.EffectsSystem.createShakeState()
         : { intensity: 0, remaining: 0, duration: 0, offsetX: 0, offsetY: 0 };
@@ -262,6 +265,9 @@
       this.obstacleEffects = [];
       this.secureEffects = [];
       this.particles = [];
+      this.chainArcs = [];
+      this.lightFlashes = [];
+      this.fuseSparkAccumulator = 0;
       this.screenShake = BombSweep.EffectsSystem
         ? BombSweep.EffectsSystem.createShakeState()
         : { intensity: 0, remaining: 0, duration: 0, offsetX: 0, offsetY: 0 };

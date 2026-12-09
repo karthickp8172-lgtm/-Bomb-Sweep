@@ -262,6 +262,7 @@
         musicVolume: 0.35,
         muted: false,
         reducedMotion: detectSystemReducedMotion(),
+        reducedEffects: false,
         difficulty: 'standard',
         highContrast: false,
         textScale: 'normal',
@@ -290,6 +291,10 @@
             typeof parsed.reducedMotion === 'boolean'
               ? parsed.reducedMotion
               : defaults.reducedMotion,
+          reducedEffects:
+            typeof parsed.reducedEffects === 'boolean'
+              ? parsed.reducedEffects
+              : defaults.reducedEffects,
           difficulty: VALID_DIFFICULTIES.has(parsed.difficulty)
             ? parsed.difficulty
             : defaults.difficulty,
@@ -350,6 +355,12 @@
 
     setReducedMotion(reducedMotion) {
       this.settings.reducedMotion = Boolean(reducedMotion);
+      this.saveSettings();
+      this.notifySettings();
+    }
+
+    setReducedEffects(reducedEffects) {
+      this.settings.reducedEffects = Boolean(reducedEffects);
       this.saveSettings();
       this.notifySettings();
     }
@@ -466,6 +477,7 @@
         musicVolume: 0.35,
         muted: false,
         reducedMotion: false,
+        reducedEffects: false,
         difficulty: 'standard',
         highContrast: false,
         textScale: 'normal',

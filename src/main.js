@@ -81,6 +81,7 @@
     const sfxVolumeValue = document.getElementById('sfx-volume-value');
     const muteToggle = document.getElementById('mute-toggle');
     const reducedMotionToggle = document.getElementById('reduced-motion-toggle');
+    const reducedEffectsToggle = document.getElementById('reduced-effects-toggle');
     const highContrastToggle = document.getElementById('high-contrast-toggle');
     const difficultyGroup = document.getElementById('difficulty-group');
     const difficultyDesc = document.getElementById('difficulty-desc');
@@ -863,6 +864,12 @@
         reducedMotionToggle.classList.toggle('is-active', settings.reducedMotion);
         reducedMotionToggle.setAttribute('aria-pressed', String(settings.reducedMotion));
       }
+      if (reducedEffectsToggle) {
+        const re = Boolean(settings.reducedEffects);
+        reducedEffectsToggle.textContent = re ? 'ON' : 'OFF';
+        reducedEffectsToggle.classList.toggle('is-active', re);
+        reducedEffectsToggle.setAttribute('aria-pressed', String(re));
+      }
       if (highContrastToggle) {
         const hc = Boolean(settings.highContrast);
         highContrastToggle.textContent = hc ? 'ON' : 'OFF';
@@ -900,6 +907,7 @@
 
       if (document.body) {
         document.body.classList.toggle('reduced-motion', Boolean(settings.reducedMotion));
+        document.body.classList.toggle('reduced-effects', Boolean(settings.reducedEffects));
         document.body.classList.toggle('high-contrast', Boolean(settings.highContrast));
         document.body.setAttribute('data-text-scale', settings.textScale || 'normal');
       }
@@ -908,6 +916,7 @@
         game.applySettings(settings);
       } else {
         renderer.setReducedMotion(Boolean(settings.reducedMotion));
+        renderer.setReducedEffects(Boolean(settings.reducedEffects));
       }
     }
 
@@ -1437,6 +1446,12 @@
     if (reducedMotionToggle && audio) {
       reducedMotionToggle.addEventListener('click', () => {
         audio.setReducedMotion(!audio.getSettings().reducedMotion);
+      });
+    }
+
+    if (reducedEffectsToggle && audio) {
+      reducedEffectsToggle.addEventListener('click', () => {
+        audio.setReducedEffects(!audio.getSettings().reducedEffects);
       });
     }
 

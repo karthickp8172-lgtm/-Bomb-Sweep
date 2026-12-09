@@ -186,7 +186,7 @@
 
     const chainEnabled = isChainReactionEnabled(state, config);
     const createdExplosions = [];
-    const queue = [{ bomb: initialBomb, depth: 0 }];
+    const queue = [{ bomb: initialBomb, depth: 0, sourceBomb: null }];
 
     // Iterative BFS with detonatedBombIds Set prevents duplicate blasts and infinite loops
     while (queue.length > 0) {
@@ -239,6 +239,10 @@
       state.explosions.push(explosion);
       createdExplosions.push(explosion);
 
+      if (entry.sourceBomb && typeof hooks.onChainReaction === 'function') {
+        hooks.onChainReaction(entry.sourceBomb, bomb, entry.depth);
+      }
+
       if (typeof hooks.onExplosion === 'function') {
         hooks.onExplosion(explosion);
       }
@@ -260,7 +264,7 @@
         const otherKey = other.row * arenaCols + other.col;
         if (cellKeys.has(otherKey)) {
           other.chainTriggeredBy = bomb.id;
-          queue.push({ bomb: other, depth: entry.depth + 1 });
+          queue.push({ bomb: other, depth: entry.depth + 1, sourceBomb: bomb });
         }
       }
     }

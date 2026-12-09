@@ -98,6 +98,9 @@
         if (typeof this.renderer.setReducedMotion === 'function') {
           this.renderer.setReducedMotion(Boolean(settings.reducedMotion));
         }
+        if (typeof this.renderer.setReducedEffects === 'function') {
+          this.renderer.setReducedEffects(Boolean(settings.reducedEffects));
+        }
         if (typeof this.renderer.setHighContrast === 'function') {
           this.renderer.setHighContrast(Boolean(settings.highContrast));
         }
@@ -125,6 +128,21 @@
           typeof this.audio.getSettings === 'function' &&
           this.audio.getSettings().reducedMotion
       );
+    }
+
+    isReducedEffects() {
+      return Boolean(
+        this.audio &&
+          typeof this.audio.getSettings === 'function' &&
+          this.audio.getSettings().reducedEffects
+      );
+    }
+
+    getEffectsOptions() {
+      return {
+        reducedMotion: this.isReducedMotion(),
+        reducedEffects: this.isReducedEffects(),
+      };
     }
 
     init() {
@@ -379,7 +397,9 @@
         (this.state.isFinalVictory() &&
           (this.state.celebrationTimer > 0 ||
             (this.state.particles && this.state.particles.length > 0))) ||
-        (this.state.explosions && this.state.explosions.length > 0);
+        (this.state.explosions && this.state.explosions.length > 0) ||
+        (this.state.chainArcs && this.state.chainArcs.length > 0) ||
+        (this.state.lightFlashes && this.state.lightFlashes.length > 0);
 
       if (hasLiveVisualEffects || this.needsRender) {
         const r0 =
@@ -432,21 +452,19 @@
       }
 
       if (this.state.isFinalVictory()) {
-        const reduced = this.isReducedMotion();
+        const effectsOpts = this.getEffectsOptions();
         if (BombSweep.EffectsSystem) {
-          BombSweep.EffectsSystem.update(this.state, this.config, dt, {
-            reducedMotion: reduced,
-          });
+          BombSweep.EffectsSystem.update(this.state, this.config, dt, effectsOpts);
           if (this.state.celebrationTimer > 0) {
             this.state.celebrationTimer = Math.max(0, this.state.celebrationTimer - dt);
             this.state.celebrationCooldown -= dt;
             if (this.state.celebrationCooldown <= 0) {
-              this.state.celebrationCooldown = reduced ? 1.1 : 0.42;
+              this.state.celebrationCooldown = effectsOpts.reducedMotion ? 1.1 : 0.42;
               BombSweep.EffectsSystem.spawnVictoryFireworks(
                 this.state,
                 this.config,
                 this.state.arena,
-                { reducedMotion: reduced }
+                effectsOpts
               );
             }
           }
@@ -466,9 +484,7 @@
       if (this.state.pendingOutcome) {
         this.updateActiveExplosions(dt);
         if (BombSweep.EffectsSystem) {
-          BombSweep.EffectsSystem.update(this.state, this.config, dt, {
-            reducedMotion: this.isReducedMotion(),
-          });
+          BombSweep.EffectsSystem.update(this.state, this.config, dt, this.getEffectsOptions());
         }
         this.state.pendingOutcome.delay -= dt;
         if (this.state.pendingOutcome.delay <= 0) {
@@ -506,9 +522,7 @@
         BombSweep.SafeZoneSystem.updateEffects(this.state, dt);
       }
       if (BombSweep.EffectsSystem) {
-        BombSweep.EffectsSystem.update(this.state, this.config, dt, {
-          reducedMotion: this.isReducedMotion(),
-        });
+        BombSweep.EffectsSystem.update(this.state, this.config, dt, this.getEffectsOptions());
       }
 
       if (
@@ -584,10 +598,29 @@
         return;
       }
       if (stepRes.moved) {
+        const effectsOpts = this.getEffectsOptions();
         if (stepRes.pushedBomb) {
           this.emitSound('bomb_push', { bombId: stepRes.pushedBomb.id });
+          if (BombSweep.EffectsSystem && this.state.player) {
+            BombSweep.EffectsSystem.spawnMovementTrail(
+              this.state,
+              this.config,
+              stepRes.pushedBomb.x,
+              stepRes.pushedBomb.y,
+              { ...effectsOpts, isPush: true }
+            );
+          }
         } else {
           this.emitSound('move');
+          if (BombSweep.EffectsSystem && this.state.player) {
+            BombSweep.EffectsSystem.spawnMovementTrail(
+              this.state,
+              this.config,
+              this.state.player.x,
+              this.state.player.y,
+              { ...effectsOpts, isPush: false }
+            );
+          }
         }
         return;
       }
@@ -746,7 +779,7 @@
         if (result.securedBombs.length > 0) {
           this.emitSound('bomb_secured', { count: result.securedBombs.length });
           if (BombSweep.EffectsSystem) {
-            const reduced = this.isReducedMotion();
+            const effectsOpts = this.getEffectsOptions();
             for (let i = 0; i < result.securedBombs.length; i += 1) {
               const item = result.securedBombs[i];
               BombSweep.EffectsSystem.spawnSecuredParticles(
@@ -754,7 +787,7 @@
                 this.config,
                 item.zone.centerX,
                 item.zone.centerY,
-                { reducedMotion: reduced }
+                effectsOpts
               );
             }
           }
@@ -793,7 +826,7 @@
 
     getExplosionHooks() {
       const EffectsSystem = BombSweep.EffectsSystem;
-      const reduced = this.isReducedMotion();
+      const effectsOpts = this.getEffectsOptions();
       const effectsCfg = this.config.EFFECTS || {};
 
       return {
@@ -805,14 +838,26 @@
               this.config,
               effectsCfg.EXPLOSION_SHAKE_INTENSITY || 7,
               effectsCfg.EXPLOSION_SHAKE_DURATION || 0.32,
-              { reducedMotion: reduced }
+              effectsOpts
             );
             EffectsSystem.spawnExplosionParticles(
               this.state,
               this.config,
               this.state.arena,
               exp,
-              { reducedMotion: reduced }
+              effectsOpts
+            );
+          }
+        },
+        onChainReaction: (sourceBomb, targetBomb) => {
+          if (EffectsSystem && typeof EffectsSystem.spawnChainArc === 'function') {
+            EffectsSystem.spawnChainArc(
+              this.state,
+              sourceBomb.x,
+              sourceBomb.y,
+              targetBomb.x,
+              targetBomb.y,
+              effectsOpts
             );
           }
         },
@@ -826,7 +871,7 @@
               obs.col,
               obs.row,
               false,
-              { reducedMotion: reduced }
+              effectsOpts
             );
           }
         },
@@ -840,7 +885,7 @@
               obs.col,
               obs.row,
               true,
-              { reducedMotion: reduced }
+              effectsOpts
             );
           }
         },
@@ -849,10 +894,23 @@
 
     updateBombFuses(dt) {
       const ExplosionSystem = BombSweep.ExplosionSystem;
+      const EffectsSystem = BombSweep.EffectsSystem;
+      const effectsOpts = this.getEffectsOptions();
       let firstDetonated = null;
       const hooks = this.getExplosionHooks();
       const criticalSec = this.config.BOMB.CRITICAL_THRESHOLD_SECONDS || 5;
       let warnedThisTick = false;
+
+      this.state.fuseSparkAccumulator = (this.state.fuseSparkAccumulator || 0) + dt;
+      const emitSparksThisTick =
+        EffectsSystem &&
+        typeof EffectsSystem.spawnFuseSparks === 'function' &&
+        !effectsOpts.reducedMotion &&
+        !effectsOpts.reducedEffects &&
+        this.state.fuseSparkAccumulator >= 0.14;
+      if (emitSparksThisTick) {
+        this.state.fuseSparkAccumulator = 0;
+      }
 
       for (let i = 0; i < this.state.bombs.length; i += 1) {
         const bomb = this.state.bombs[i];
@@ -863,6 +921,21 @@
         const prevWhole = Math.ceil(bomb.fuseRemaining);
         bomb.fuseRemaining = Math.max(0, bomb.fuseRemaining - dt);
         const nextWhole = Math.ceil(bomb.fuseRemaining);
+
+        if (emitSparksThisTick) {
+          const fuseTotal = bomb.fuseDuration || 30;
+          const urgency = Math.max(0, Math.min(1, 1 - bomb.fuseRemaining / fuseTotal));
+          if (urgency >= 0.3 || Math.random() < 0.45) {
+            EffectsSystem.spawnFuseSparks(
+              this.state,
+              this.config,
+              bomb.x + (bomb.size || 32) * 0.28,
+              bomb.y - (bomb.size || 32) * 0.42,
+              urgency,
+              effectsOpts
+            );
+          }
+        }
 
         if (
           !warnedThisTick &&
@@ -1113,19 +1186,20 @@
       if (isFinalVictory) {
         this.emitSound('campaign_victory', { levelId: this.state.currentLevelId });
         if (BombSweep.EffectsSystem) {
-          const reduced = this.isReducedMotion();
+          const effectsOpts = this.getEffectsOptions();
+          const reduced = effectsOpts.reducedMotion;
           BombSweep.EffectsSystem.spawnVictoryFireworks(
             this.state,
             this.config,
             this.state.arena,
-            { reducedMotion: reduced }
+            effectsOpts
           );
           if (!reduced) {
             BombSweep.EffectsSystem.spawnVictoryFireworks(
               this.state,
               this.config,
               this.state.arena,
-              { reducedMotion: false }
+              effectsOpts
             );
           }
           this.state.celebrationTimer = reduced ? 1.5 : 4.5;
