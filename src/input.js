@@ -3,11 +3,20 @@
 
   const BombSweep = global.BombSweep || (global.BombSweep = {});
 
+  const DIRECTION_VECTORS = Object.freeze({
+    up: Object.freeze({ dir: 'up', dx: 0, dy: -1 }),
+    down: Object.freeze({ dir: 'down', dx: 0, dy: 1 }),
+    left: Object.freeze({ dir: 'left', dx: -1, dy: 0 }),
+    right: Object.freeze({ dir: 'right', dx: 1, dy: 0 }),
+  });
+
   class InputHandler {
     constructor(config, callbacks = {}) {
       this.controls = config.CONTROLS;
       this.callbacks = callbacks;
       this.pressedCodes = new Set();
+      this.heldDirections = [];
+      this.bufferedDirection = null;
       this.isAttached = false;
 
       this.preventDefaultCodes = new Set([
@@ -40,15 +49,30 @@
       window.removeEventListener('keydown', this.handleKeyDown);
       window.removeEventListener('keyup', this.handleKeyUp);
       window.removeEventListener('blur', this.handleWindowBlur);
-      this.pressedCodes.clear();
+      this.clear();
       this.isAttached = false;
+    }
+
+    resolveDirectionFromCode(code) {
+      if (this.controls.UP.includes(code)) {
+        return 'up';
+      }
+      if (this.controls.DOWN.includes(code)) {
+        return 'down';
+      }
+      if (this.controls.LEFT.includes(code)) {
+        return 'left';
+      }
+      if (this.controls.RIGHT.includes(code)) {
+        return 'right';
+      }
+      return null;
     }
 
     handleKeyDown(event) {
       const { code } = event;
 
       if (this.preventDefaultCodes.has(code)) {
-        // Allow Space/Enter to activate focused buttons naturally on title screen
         const isButtonFocused =
           document.activeElement && document.activeElement.tagName === 'BUTTON';
         if (!isButtonFocused || code.startsWith('Arrow')) {
@@ -61,6 +85,13 @@
       }
 
       this.pressedCodes.add(code);
+
+      const dir = this.resolveDirectionFromCode(code);
+      if (dir) {
+        this.heldDirections = this.heldDirections.filter((item) => item !== dir);
+        this.heldDirections.push(dir);
+        this.bufferedDirection = DIRECTION_VECTORS[dir];
+      }
 
       if (this.controls.PAUSE.includes(code) && this.callbacks.onTogglePause) {
         this.callbacks.onTogglePause();
@@ -76,15 +107,33 @@
     }
 
     handleKeyUp(event) {
-      this.pressedCodes.delete(event.code);
+      const { code } = event;
+      this.pressedCodes.delete(code);
+
+      const dir = this.resolveDirectionFromCode(code);
+      if (dir && !this.isDirectionKeyHeld(dir)) {
+        this.heldDirections = this.heldDirections.filter((item) => item !== dir);
+      }
+    }
+
+    isDirectionKeyHeld(dir) {
+      const keyMap = {
+        up: this.controls.UP,
+        down: this.controls.DOWN,
+        left: this.controls.LEFT,
+        right: this.controls.RIGHT,
+      };
+      return this.isAnyPressed(keyMap[dir] || []);
     }
 
     handleWindowBlur() {
-      this.pressedCodes.clear();
+      this.clear();
     }
 
     clear() {
       this.pressedCodes.clear();
+      this.heldDirections = [];
+      this.bufferedDirection = null;
     }
 
     isAnyPressed(codes) {
@@ -96,32 +145,29 @@
       return false;
     }
 
+    getGridDirection() {
+      if (this.heldDirections.length === 0) {
+        return null;
+      }
+      const activeDir = this.heldDirections[this.heldDirections.length - 1];
+      return DIRECTION_VECTORS[activeDir] || null;
+    }
+
+    consumeBufferedDirection() {
+      const dir = this.bufferedDirection;
+      this.bufferedDirection = null;
+      return dir;
+    }
+
     getMovementVector() {
-      let dx = 0;
-      let dy = 0;
-
-      if (this.isAnyPressed(this.controls.LEFT)) {
-        dx -= 1;
+      const gridDir = this.getGridDirection();
+      if (!gridDir) {
+        return { x: 0, y: 0 };
       }
-      if (this.isAnyPressed(this.controls.RIGHT)) {
-        dx += 1;
-      }
-      if (this.isAnyPressed(this.controls.UP)) {
-        dy -= 1;
-      }
-      if (this.isAnyPressed(this.controls.DOWN)) {
-        dy += 1;
-      }
-
-      if (dx !== 0 && dy !== 0) {
-        const invLength = 1 / Math.SQRT2;
-        dx *= invLength;
-        dy *= invLength;
-      }
-
-      return { x: dx, y: dy };
+      return { x: gridDir.dx, y: gridDir.dy };
     }
   }
 
+  BombSweep.DIRECTION_VECTORS = DIRECTION_VECTORS;
   BombSweep.InputHandler = InputHandler;
 })(window);

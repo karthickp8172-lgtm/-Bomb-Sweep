@@ -3,15 +3,6 @@
 
   const BombSweep = global.BombSweep || (global.BombSweep = {});
 
-  function boxesOverlap(ax, ay, aSize, bx, by, bSize) {
-    const aHalf = aSize / 2;
-    const bHalf = bSize / 2;
-    return (
-      Math.abs(ax - bx) < aHalf + bHalf &&
-      Math.abs(ay - by) < aHalf + bHalf
-    );
-  }
-
   class Game {
     constructor({ config, state, input, renderer, progress }) {
       this.config = config;
@@ -159,141 +150,82 @@
         return;
       }
 
-      this.updatePlayerAndBombs(dt);
+      this.updateGridMovement(dt);
       if (!this.state.isPlaying()) {
         return;
       }
 
-      this.updateSwitches();
-      this.updateSafeZones();
       this.updateBombFuses(dt);
     }
 
-    updatePlayerAndBombs(dt) {
-      const player = this.state.player;
-      const move = this.input.getMovementVector();
+    updateGridMovement(dt) {
+      const GridMovement = BombSweep.GridMovement;
 
-      player.isMoving = move.x !== 0 || move.y !== 0;
-
-      if (player.isMoving) {
-        if (Math.abs(move.x) >= Math.abs(move.y) && move.x !== 0) {
-          player.facing = move.x < 0 ? 'left' : 'right';
-        } else if (move.y !== 0) {
-          player.facing = move.y < 0 ? 'up' : 'down';
+      if (!this.state.player.isMoving) {
+        const dir = this.input.consumeBufferedDirection() || this.input.getGridDirection();
+        if (dir) {
+          GridMovement.tryStep(this.state, this.config, dir);
         }
       }
 
-      if (move.x !== 0) {
-        this.movePlayerAxis('x', move.x * player.speed * dt);
-      }
-      if (move.y !== 0) {
-        this.movePlayerAxis('y', move.y * player.speed * dt);
-      }
+      if (this.state.player.isMoving || this.hasMovingBombs()) {
+        const motionRes = GridMovement.updateMotion(this.state, dt, {
+          onBombStepComplete: () => {
+            this.updateSafeZones();
+            this.updateSwitches();
+          },
+          onPlayerStepComplete: () => {
+            this.updateSwitches();
+            this.checkResourceLimits();
+          },
+        });
 
-      this.trackPlayerMoves();
+        // Chain the next step seamlessly when holding or buffering a direction
+        if (
+          !this.state.player.isMoving &&
+          this.state.isPlaying() &&
+          motionRes.leftoverDt >= 0
+        ) {
+          const nextDir =
+            this.input.consumeBufferedDirection() || this.input.getGridDirection();
+          if (nextDir) {
+            const stepRes = GridMovement.tryStep(this.state, this.config, nextDir);
+            if (stepRes.moved && motionRes.leftoverDt > 0) {
+              GridMovement.updateMotion(this.state, motionRes.leftoverDt, {
+                onBombStepComplete: () => {
+                  this.updateSafeZones();
+                  this.updateSwitches();
+                },
+                onPlayerStepComplete: () => {
+                  this.updateSwitches();
+                  this.checkResourceLimits();
+                },
+              });
+            }
+          }
+        }
+      }
     }
 
-    movePlayerAxis(axis, delta) {
-      const player = this.state.player;
-      const prevCoord = player[axis];
-      player[axis] += delta;
-
-      if (this.collidesWithSolid(player.x, player.y, player.size)) {
-        player[axis] = this.snapToWallEdge(axis, player, delta);
-        if (this.collidesWithSolid(player.x, player.y, player.size)) {
-          player[axis] = prevCoord;
-        }
-        return;
-      }
-
-      // Check collision against bombs (unsecured bombs can be pushed; secured bombs block)
+    hasMovingBombs() {
       for (let i = 0; i < this.state.bombs.length; i += 1) {
-        const bomb = this.state.bombs[i];
-        if (!boxesOverlap(player.x, player.y, player.size, bomb.x, bomb.y, bomb.size)) {
-          continue;
+        if (this.state.bombs[i].isMoving) {
+          return true;
         }
+      }
+      return false;
+    }
 
-        if (bomb.secured) {
-          player[axis] = prevCoord;
-          return;
-        }
-
-        const pushed = this.tryPushBomb(bomb, axis, delta * this.config.BOMB.PUSH_SPEED_RATIO);
-        if (pushed) {
-          // Keep player flush behind the pushed bomb
-          const minDistance = (player.size + bomb.size) / 2;
-          if (delta > 0) {
-            player[axis] = Math.min(player[axis], bomb[axis] - minDistance);
-          } else {
-            player[axis] = Math.max(player[axis], bomb[axis] + minDistance);
-          }
-          if (this.collidesWithSolid(player.x, player.y, player.size)) {
-            player[axis] = prevCoord;
-          }
-        } else {
-          player[axis] = prevCoord;
-        }
+    checkResourceLimits() {
+      if (!this.state.isPlaying()) {
         return;
       }
-    }
-
-    tryPushBomb(bomb, axis, delta) {
-      const prevX = bomb.x;
-      const prevY = bomb.y;
-      const otherAxis = axis === 'x' ? 'y' : 'x';
-
-      bomb[axis] += delta;
-
-      // Subtle lane-assist centering when entering 1-tile corridors
-      if (this.collidesWithSolidOrBomb(bomb)) {
-        const arena = this.state.arena;
-        const tileSize = arena.tileSize;
-        const offset = otherAxis === 'x' ? arena.offsetX : arena.offsetY;
-        const rel = bomb[otherAxis] - offset;
-        const tileIndex = Math.floor(rel / tileSize);
-        const tileCenter = offset + tileIndex * tileSize + tileSize / 2;
-        const diff = tileCenter - bomb[otherAxis];
-
-        if (Math.abs(diff) > 0.5 && Math.abs(diff) <= 12) {
-          bomb[otherAxis] += Math.sign(diff) * Math.min(Math.abs(diff), Math.abs(delta) + 1.5);
-        }
+      if (this.state.pushesUsed > this.state.limits.maxPushes) {
+        this.failLevel('Push resource limit exceeded.');
+        return;
       }
-
-      if (this.collidesWithSolidOrBomb(bomb)) {
-        bomb.x = prevX;
-        bomb.y = prevY;
-        return false;
-      }
-
-      // Track bomb tile pushes against level push resource limit
-      const arena = this.state.arena;
-      const col = Math.floor((bomb.x - arena.offsetX) / arena.tileSize);
-      const row = Math.floor((bomb.y - arena.offsetY) / arena.tileSize);
-      if (col !== bomb.lastCol || row !== bomb.lastRow) {
-        bomb.lastCol = col;
-        bomb.lastRow = row;
-        this.state.pushesUsed += 1;
-        if (this.state.pushesUsed > this.state.limits.maxPushes) {
-          this.failLevel('Push resource limit exceeded.');
-        }
-      }
-
-      return true;
-    }
-
-    trackPlayerMoves() {
-      const arena = this.state.arena;
-      const col = Math.floor((this.state.player.x - arena.offsetX) / arena.tileSize);
-      const row = Math.floor((this.state.player.y - arena.offsetY) / arena.tileSize);
-      const last = this.state.lastPlayerTile;
-
-      if (col !== last.col || row !== last.row) {
-        last.col = col;
-        last.row = row;
-        this.state.movesUsed += 1;
-        if (this.state.movesUsed > this.state.limits.maxMoves) {
-          this.failLevel('Move limit exceeded.');
-        }
+      if (this.state.movesUsed > this.state.limits.maxMoves) {
+        this.failLevel('Move limit exceeded.');
       }
     }
 
@@ -303,37 +235,18 @@
         return;
       }
 
-      const arena = this.state.arena;
-      const tileSize = arena.tileSize;
       const player = this.state.player;
 
       for (let i = 0; i < switches.length; i += 1) {
         const sw = switches[i];
-        const swCenterX = sw.x + tileSize / 2;
-        const swCenterY = sw.y + tileSize / 2;
 
-        let triggered = boxesOverlap(
-          player.x,
-          player.y,
-          player.size * 0.75,
-          swCenterX,
-          swCenterY,
-          tileSize * 0.55
-        );
+        let triggered =
+          !player.isMoving && player.col === sw.col && player.row === sw.row;
 
         if (!triggered) {
           for (let b = 0; b < this.state.bombs.length; b += 1) {
             const bomb = this.state.bombs[b];
-            if (
-              boxesOverlap(
-                bomb.x,
-                bomb.y,
-                bomb.size * 0.75,
-                swCenterX,
-                swCenterY,
-                tileSize * 0.55
-              )
-            ) {
+            if (!bomb.isMoving && bomb.col === sw.col && bomb.row === sw.row) {
               triggered = true;
               break;
             }
@@ -359,12 +272,11 @@
     }
 
     updateSafeZones() {
-      const captureRadius = this.config.BOMB.CAPTURE_RADIUS;
       const { SCORE_PER_BOMB, SCORE_PER_FUSE_SECOND } = this.config.BOMB;
 
       for (let b = 0; b < this.state.bombs.length; b += 1) {
         const bomb = this.state.bombs[b];
-        if (bomb.secured || bomb.exploded) {
+        if (bomb.isMoving || bomb.secured || bomb.exploded) {
           continue;
         }
 
@@ -374,11 +286,11 @@
             continue;
           }
 
-          const dx = bomb.x - zone.centerX;
-          const dy = bomb.y - zone.centerY;
-          if (Math.hypot(dx, dy) <= captureRadius) {
+          if (bomb.col === zone.col && bomb.row === zone.row) {
             bomb.x = zone.centerX;
             bomb.y = zone.centerY;
+            bomb.targetX = zone.centerX;
+            bomb.targetY = zone.centerY;
             bomb.secured = true;
             bomb.safeZoneId = zone.id;
             zone.occupiedByBombId = bomb.id;
@@ -449,80 +361,6 @@
       this.state.failureReason = reason;
       this.input.clear();
       this.state.setMode(BombSweep.GAME_MODES.LEVEL_FAILED);
-    }
-
-    snapToWallEdge(axis, entity, delta) {
-      const arena = this.state.arena;
-      const tileSize = arena.tileSize;
-      const half = entity.size / 2;
-      const offset = axis === 'x' ? arena.offsetX : arena.offsetY;
-
-      if (delta > 0) {
-        const hitIndex = Math.floor((entity[axis] + half - offset - 0.001) / tileSize);
-        return offset + hitIndex * tileSize - half;
-      }
-
-      const hitIndex = Math.floor((entity[axis] - half - offset) / tileSize);
-      return offset + (hitIndex + 1) * tileSize + half;
-    }
-
-    collidesWithSolidOrBomb(bomb) {
-      if (this.collidesWithSolid(bomb.x, bomb.y, bomb.size)) {
-        return true;
-      }
-      for (let i = 0; i < this.state.bombs.length; i += 1) {
-        const other = this.state.bombs[i];
-        if (other.id === bomb.id) {
-          continue;
-        }
-        if (boxesOverlap(bomb.x, bomb.y, bomb.size, other.x, other.y, other.size)) {
-          return true;
-        }
-      }
-      return false;
-    }
-
-    collidesWithSolid(centerX, centerY, size) {
-      const { FLOOR } = this.config.ARENA.TILE_TYPES;
-      const arena = this.state.arena;
-      const tileSize = arena.tileSize;
-      const half = size / 2;
-
-      const left = centerX - half - arena.offsetX;
-      const right = centerX + half - arena.offsetX - 0.001;
-      const top = centerY - half - arena.offsetY;
-      const bottom = centerY + half - arena.offsetY - 0.001;
-
-      const minCol = Math.floor(left / tileSize);
-      const maxCol = Math.floor(right / tileSize);
-      const minRow = Math.floor(top / tileSize);
-      const maxRow = Math.floor(bottom / tileSize);
-
-      for (let row = minRow; row <= maxRow; row += 1) {
-        for (let col = minCol; col <= maxCol; col += 1) {
-          if (row < 0 || row >= arena.rows || col < 0 || col >= arena.cols) {
-            return true;
-          }
-          if (arena.grid[row][col] !== FLOOR) {
-            return true;
-          }
-          if (this.isClosedGateAt(col, row)) {
-            return true;
-          }
-        }
-      }
-
-      return false;
-    }
-
-    isClosedGateAt(col, row) {
-      for (let i = 0; i < this.state.gates.length; i += 1) {
-        const gate = this.state.gates[i];
-        if (!gate.isOpen && gate.col === col && gate.row === row) {
-          return true;
-        }
-      }
-      return false;
     }
 
     render() {

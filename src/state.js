@@ -114,12 +114,19 @@
 
       this.arena = arena;
       this.player = {
+        col: level.playerSpawn.col,
+        row: level.playerSpawn.row,
         x: spawnPos.x,
         y: spawnPos.y,
+        fromX: spawnPos.x,
+        fromY: spawnPos.y,
+        targetX: spawnPos.x,
+        targetY: spawnPos.y,
         size: this.config.PLAYER.SIZE,
-        speed: this.config.PLAYER.SPEED,
         facing: level.playerSpawn.facing || 'right',
         isMoving: false,
+        moveProgress: 1,
+        moveDuration: this.config.PLAYER.STEP_DURATION_SECONDS,
       };
 
       this.lastPlayerTile = {
@@ -132,16 +139,23 @@
         return {
           id: bomb.id,
           type: bomb.type,
+          col: bomb.col,
+          row: bomb.row,
           x: pos.x,
           y: pos.y,
+          fromX: pos.x,
+          fromY: pos.y,
+          targetX: pos.x,
+          targetY: pos.y,
           size: this.config.BOMB.SIZE,
+          isMoving: false,
+          moveProgress: 1,
+          moveDuration: this.config.BOMB.STEP_DURATION_SECONDS,
           fuseDuration: bomb.fuseDuration,
           fuseRemaining: bomb.fuseDuration,
           secured: false,
           exploded: false,
           safeZoneId: null,
-          lastCol: bomb.col,
-          lastRow: bomb.row,
         };
       });
 
@@ -253,4 +267,5 @@
 
   BombSweep.GAME_MODES = GAME_MODES;
   BombSweep.StateManager = StateManager;
+  BombSweep.tileToCenter = tileToCenter;
 })(window);

@@ -37,12 +37,13 @@
 
     PLAYER: Object.freeze({
       SIZE: 32,
-      SPEED: 220, // pixels per second
+      SPEED: 220, // legacy/fallback speed reference
+      STEP_DURATION_SECONDS: 0.125, // smooth grid step duration
     }),
 
     BOMB: Object.freeze({
       SIZE: 32,
-      PUSH_SPEED_RATIO: 0.85,
+      STEP_DURATION_SECONDS: 0.125,
       CAPTURE_RADIUS: 18,
       SCORE_PER_BOMB: 250,
       SCORE_PER_FUSE_SECOND: 10,
