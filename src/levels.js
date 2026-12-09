@@ -21,6 +21,12 @@
     const rows = spec.grid.rows;
     const perimeter = createPerimeterWalls(cols, rows);
     const interiorWalls = spec.walls || [];
+    const levelBlastRadius =
+      typeof spec.blastRadius === 'number'
+        ? spec.blastRadius
+        : spec.mechanics && typeof spec.mechanics.blastRadius === 'number'
+          ? spec.mechanics.blastRadius
+          : 1;
 
     return Object.freeze({
       id: spec.id,
@@ -28,6 +34,7 @@
       name: spec.name,
       difficulty: spec.difficulty,
       description: spec.description || '',
+      blastRadius: levelBlastRadius,
       grid: Object.freeze({
         cols,
         rows,
@@ -50,7 +57,9 @@
               (spec.mechanics && spec.mechanics.defaultFuseRule) ||
               'on_spawn',
             blastRadius:
-              typeof bomb.blastRadius === 'number' ? bomb.blastRadius : 1,
+              typeof bomb.blastRadius === 'number'
+                ? bomb.blastRadius
+                : levelBlastRadius,
             type: bomb.type || 'standard',
           })
         )
@@ -69,13 +78,17 @@
         perimeter.concat(interiorWalls).map((w) => Object.freeze({ col: w.col, row: w.row }))
       ),
       obstacles: Object.freeze(
-        (spec.obstacles || []).map((o) =>
-          Object.freeze({
+        (spec.obstacles || []).map((o) => {
+          const kind = o.kind || 'crate';
+          const destructible =
+            typeof o.destructible === 'boolean' ? o.destructible : kind === 'crate';
+          return Object.freeze({
             col: o.col,
             row: o.row,
-            kind: o.kind || 'crate',
-          })
-        )
+            kind,
+            destructible,
+          });
+        })
       ),
       switches: Object.freeze(
         (spec.switches || []).map((sw) =>
@@ -109,9 +122,10 @@
           {
             bombTypes: ['standard'],
             defaultFuseRule: 'on_spawn',
+            blastRadius: levelBlastRadius,
             gateBehavior: 'latch',
             hazardsEnabled: false,
-            chainDetonation: false,
+            chainDetonation: true,
             allowSurvivableDetonation: false,
           },
           spec.mechanics || {}
@@ -185,6 +199,7 @@
       name: 'Crater Maze',
       difficulty: 'MEDIUM',
       description: 'Navigate staggered cargo crates and prioritize the shortest fuse first.',
+      blastRadius: 2,
       grid: { cols: 18, rows: 11, tileSize: 48 },
       playerSpawn: { col: 2, row: 5, facing: 'right' },
       bombs: [
@@ -224,6 +239,7 @@
       name: 'Blast Lock',
       difficulty: 'MEDIUM',
       description: 'Trigger the security floor switch to open the vault gate.',
+      blastRadius: 2,
       grid: { cols: 18, rows: 12, tileSize: 48 },
       playerSpawn: { col: 2, row: 6, facing: 'right' },
       bombs: [
@@ -265,6 +281,7 @@
       name: 'Reactor Core',
       difficulty: 'HARD',
       description: 'Unlock both reactor wings and secure all four warheads under tight limits.',
+      blastRadius: 2,
       grid: { cols: 20, rows: 12, tileSize: 48 },
       playerSpawn: { col: 2, row: 6, facing: 'right' },
       bombs: [
@@ -328,6 +345,9 @@
     }
     if (!level.name || !level.difficulty) {
       errors.push(`Missing name or difficulty on level ${level.id}`);
+    }
+    if (!Number.isFinite(level.blastRadius) || level.blastRadius < 0) {
+      errors.push(`Invalid blastRadius on level ${level.id}`);
     }
     if (!level.limits || level.limits.timeSeconds <= 0 || level.limits.maxMoves <= 0) {
       errors.push(`Invalid limits on level ${level.id}`);

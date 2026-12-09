@@ -75,6 +75,7 @@
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
       this.drawArena(ctx, state.arena);
+      this.drawObstacleEffects(ctx, state.obstacleEffects, state.arena);
       this.drawSafeZones(ctx, state.safeZones);
       this.drawSwitches(ctx, state.switches);
       this.drawGates(ctx, state.gates);
@@ -394,6 +395,40 @@
               : palette.BOMB_FUSE_NORMAL;
           ctx.fillText(`${Math.ceil(bomb.fuseRemaining)}`, bomb.x, bomb.y + 1);
         }
+      }
+    }
+
+    drawObstacleEffects(ctx, effects, arena) {
+      if (!effects || effects.length === 0) {
+        return;
+      }
+
+      const tileSize = arena.tileSize;
+      const palette = this.config.PALETTE;
+
+      for (let i = 0; i < effects.length; i += 1) {
+        const effect = effects[i];
+        const progress = Math.max(0, Math.min(1, effect.elapsed / effect.duration));
+        const cx = arena.offsetX + effect.col * tileSize + tileSize / 2;
+        const cy = arena.offsetY + effect.row * tileSize + tileSize / 2;
+        const spread = 6 + progress * 16;
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - progress);
+        ctx.fillStyle = palette.DEBRIS_CRATE;
+
+        const offsets = [
+          [-1, -1],
+          [1, -1],
+          [-1, 1],
+          [1, 1],
+        ];
+        for (let k = 0; k < offsets.length; k += 1) {
+          const ox = cx + offsets[k][0] * spread - 3;
+          const oy = cy + offsets[k][1] * spread - 3;
+          ctx.fillRect(ox, oy, 6, 6);
+        }
+        ctx.restore();
       }
     }
 

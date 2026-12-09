@@ -72,6 +72,9 @@
       this.player = null;
       this.bombs = [];
       this.explosions = [];
+      this.obstacleEffects = [];
+      this.obstacles = {};
+      this.detonatedBombIds = new Set();
       this.safeZones = [];
       this.switches = [];
       this.gates = [];
@@ -130,6 +133,9 @@
         isMoving: false,
         moveProgress: 1,
         moveDuration: this.config.PLAYER.STEP_DURATION_SECONDS,
+        hp: this.config.PLAYER.MAX_HP,
+        maxHp: this.config.PLAYER.MAX_HP,
+        invulnerableRemaining: 0,
         alive: true,
       };
 
@@ -138,9 +144,27 @@
         row: level.playerSpawn.row,
       };
 
+      this.obstacles = {};
+      for (let i = 0; i < level.obstacles.length; i += 1) {
+        const obs = level.obstacles[i];
+        this.obstacles[`${obs.col},${obs.row}`] = {
+          col: obs.col,
+          row: obs.row,
+          kind: obs.kind || 'crate',
+          destructible: obs.destructible !== false,
+          hp: 1,
+          destroyed: false,
+        };
+      }
+
       const defaultFuseRule =
         (level.mechanics && level.mechanics.defaultFuseRule) ||
         this.config.BOMB.DEFAULT_FUSE_RULE;
+
+      const defaultBlastRadius =
+        typeof level.blastRadius === 'number'
+          ? level.blastRadius
+          : this.config.BOMB.DEFAULT_BLAST_RADIUS;
 
       this.bombs = level.bombs.map((bomb) => {
         const pos = tileToCenter(arena, bomb.col, bomb.row);
@@ -172,15 +196,18 @@
           blastRadius:
             typeof bomb.blastRadius === 'number'
               ? bomb.blastRadius
-              : this.config.BOMB.DEFAULT_BLAST_RADIUS,
+              : defaultBlastRadius,
           secured: false,
           detonated: false,
           exploded: false,
+          chainTriggeredBy: null,
           safeZoneId: null,
         };
       });
 
       this.explosions = [];
+      this.obstacleEffects = [];
+      this.detonatedBombIds = new Set();
 
       this.safeZones = level.safeZones.map((zone) => ({
         id: zone.id,

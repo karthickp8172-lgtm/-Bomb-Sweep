@@ -39,6 +39,8 @@
       SIZE: 32,
       SPEED: 220, // legacy/fallback speed reference
       STEP_DURATION_SECONDS: 0.125, // smooth grid step duration
+      MAX_HP: 1,
+      INVULNERABLE_SECONDS: 0.5,
     }),
 
     BOMB: Object.freeze({
@@ -65,6 +67,9 @@
       DURATION_SECONDS: 0.75,
       ACTIVE_COLLISION_SECONDS: 0.45,
       GAME_OVER_DELAY_SECONDS: 0.7,
+      PLAYER_DAMAGE: 1,
+      CHAIN_DETONATION_ENABLED: true,
+      DESTROY_CRATE_OBSTACLES: true,
     }),
 
     PALETTE: Object.freeze({
@@ -117,6 +122,7 @@
       EXPLOSION_CORE: '#fef08a',
       EXPLOSION_INNER: '#f97316',
       EXPLOSION_OUTER: '#ef4444',
+      DEBRIS_CRATE: '#d97706',
 
       PLAYER_SHADOW: 'rgba(0, 0, 0, 0.45)',
       PLAYER_BODY: '#0ea5e9',
