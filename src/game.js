@@ -194,9 +194,11 @@
     restartLevel() {
       if (
         this.state.isTitle() ||
+        this.state.isTutorial() ||
         this.state.isLevelSelect() ||
         this.state.isAchievements() ||
-        this.state.isSettings()
+        this.state.isSettings() ||
+        this.state.isCredits()
       ) {
         return;
       }
@@ -224,6 +226,22 @@
         this.audio.stopMusic();
       }
       this.state.setMode(BombSweep.GAME_MODES.ACHIEVEMENTS);
+    }
+
+    openCredits() {
+      this.input.clear();
+      if (this.audio && typeof this.audio.stopMusic === 'function') {
+        this.audio.stopMusic();
+      }
+      this.state.setMode(BombSweep.GAME_MODES.CREDITS);
+    }
+
+    openTutorial() {
+      this.input.clear();
+      if (this.audio && typeof this.audio.stopMusic === 'function') {
+        this.audio.stopMusic();
+      }
+      this.state.setMode(BombSweep.GAME_MODES.TUTORIAL);
     }
 
     openSettings(returnMode) {

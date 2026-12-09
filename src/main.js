@@ -24,6 +24,7 @@
     const frameElement = document.getElementById('canvas-frame');
 
     const titleScreen = document.getElementById('title-screen');
+    const gameVersionPill = document.getElementById('game-version-pill');
     const selectedLevelLabel = document.getElementById('selected-level-label');
     const titleKeysMove = document.getElementById('title-keys-move');
     const titleKeysMoveAltWrap = document.getElementById('title-keys-move-alt-wrap');
@@ -35,6 +36,28 @@
     const levelSelectButton = document.getElementById('level-select-btn');
     const achievementsButton = document.getElementById('achievements-btn');
     const settingsButton = document.getElementById('settings-btn');
+    const creditsButton = document.getElementById('credits-btn');
+    const tutorialButton = document.getElementById('tutorial-btn');
+
+    const loadingScreen = document.getElementById('loading-screen');
+    const bootErrorScreen = document.getElementById('boot-error-screen');
+    const bootErrorMessage = document.getElementById('boot-error-message');
+    const bootReloadButton = document.getElementById('boot-reload-btn');
+
+    const tutorialScreen = document.getElementById('tutorial-screen');
+    const tutorialStepCounter = document.getElementById('tutorial-step-counter');
+    const tutorialSlideTag = document.getElementById('tutorial-slide-tag');
+    const tutorialSlideTitle = document.getElementById('tutorial-slide-title');
+    const tutorialSlideDesc = document.getElementById('tutorial-slide-desc');
+    const tutorialSlideTips = document.getElementById('tutorial-slide-tips');
+    const tutorialPrevButton = document.getElementById('tutorial-prev-btn');
+    const tutorialNextButton = document.getElementById('tutorial-next-btn');
+    const tutorialFinishButton = document.getElementById('tutorial-finish-btn');
+    const tutorialSkipButton = document.getElementById('tutorial-skip-btn');
+
+    const creditsScreen = document.getElementById('credits-screen');
+    const creditsVersionLabel = document.getElementById('credits-version-label');
+    const creditsBackButton = document.getElementById('credits-back-btn');
 
     const levelSelectScreen = document.getElementById('level-select-screen');
     const levelGrid = document.getElementById('level-grid');
@@ -69,6 +92,7 @@
     const confirmRestoreDefaultsBtn = document.getElementById('confirm-restore-defaults-btn');
     const cancelRestoreDefaultsBtn = document.getElementById('cancel-restore-defaults-btn');
     const testSfxButton = document.getElementById('test-sfx-btn');
+    const replayTutorialButton = document.getElementById('replay-tutorial-btn');
     const settingsBackButton = document.getElementById('settings-back-btn');
 
     const pauseMenuScreen = document.getElementById('pause-menu-screen');
@@ -138,6 +162,155 @@
     let transitionTimerId = null;
     let resetArmed = false;
     let listeningAction = null;
+    let tutorialStepIndex = 0;
+    let launchAfterTutorial = false;
+
+    const TUTORIAL_SLIDES = [
+      {
+        tag: '01 // MOVEMENT & PUSHING',
+        title: 'Push Timed Bombs One Cell At A Time',
+        desc: 'Move your operator using WASD or Arrow Keys (configurable in Settings). Walk behind a bomb to push it forward one open tile.',
+        tips: [
+          'Bombs stay stationary until pushed and cannot pass through walls, closed gates, or other bombs.',
+          'Each step and push counts toward your sector MOVES and PUSHES budget shown in the top HUD.',
+        ],
+      },
+      {
+        tag: '02 // FUSES & SAFE ZONES',
+        title: 'Secure Warheads Before Detonation',
+        desc: 'Watch every bomb countdown inside the HUD pills and on each warhead. Push bombs onto glowing green SAFE zones to disarm them permanently.',
+        tips: [
+          'Later maze and expert sectors require matching each bomb ID (B1->Z1, B2->Z2) to its designated containment pad.',
+          'Detonations chain-trigger adjacent bombs and destroy wooden crates within blast range!',
+        ],
+      },
+      {
+        tag: '03 // SWITCHES, GATES & OBSTACLES',
+        title: 'Manipulate Sector Locks & Paths',
+        desc: 'Step onto cyan floor switches to unlock laser bulkhead gates. Some switches toggle on/off while latch switches stay unlocked.',
+        tips: [
+          'Plan your route before pushing a bomb against corners or narrow corridor walls.',
+          'Wooden crates can block paths or protect targets; reinforced crates take multiple hits.',
+        ],
+      },
+      {
+        tag: '04 // HAZARDS, SCORING & PROGRESSION',
+        title: 'Evade Patrol Drones & Beat All 5 Sectors',
+        desc: 'Armed patrol drones telegraph their next tile with an orange "!" warning. Stepping into a drone ends the run, while hitting a bomb cuts its fuse.',
+        tips: [
+          'Chain rapid placements for Combo Multipliers, unlock 6 Career Milestones, and clear Sector 05 for Ultimate Victory!',
+          'Press P or Space anytime to pause, open Settings, adjust difficulty/accessibility, or press F3 for perf stats.',
+        ],
+      },
+    ];
+
+    function getTutorialKey() {
+      return config.GAME.TUTORIAL_STORAGE_KEY || 'bomb_sweep_tutorial_v1';
+    }
+
+    function hasCompletedTutorial() {
+      try {
+        if (!global.localStorage) {
+          return true;
+        }
+        const raw = global.localStorage.getItem(getTutorialKey());
+        if (!raw) {
+          return false;
+        }
+        const parsed = JSON.parse(raw);
+        return Boolean(parsed && parsed.completed === true);
+      } catch (_err) {
+        return false;
+      }
+    }
+
+    function markTutorialCompleted() {
+      try {
+        if (global.localStorage) {
+          global.localStorage.setItem(
+            getTutorialKey(),
+            JSON.stringify({ completed: true, version: BombSweep.VERSION || '1.0.0' })
+          );
+        }
+      } catch (_err) {
+        // Ignore storage errors cleanly
+      }
+    }
+
+    function renderTutorialSlide() {
+      if (!tutorialScreen) {
+        return;
+      }
+      const total = TUTORIAL_SLIDES.length;
+      const clampedIdx = Math.max(0, Math.min(total - 1, tutorialStepIndex));
+      tutorialStepIndex = clampedIdx;
+      const slide = TUTORIAL_SLIDES[clampedIdx];
+
+      if (tutorialStepCounter) {
+        tutorialStepCounter.textContent = `STEP ${clampedIdx + 1} / ${total}`;
+      }
+      if (tutorialSlideTag) {
+        tutorialSlideTag.textContent = slide.tag;
+      }
+      if (tutorialSlideTitle) {
+        tutorialSlideTitle.textContent = slide.title;
+      }
+      if (tutorialSlideDesc) {
+        tutorialSlideDesc.textContent = slide.desc;
+      }
+      if (tutorialSlideTips) {
+        tutorialSlideTips.innerHTML = '';
+        for (let i = 0; i < slide.tips.length; i += 1) {
+          const li = document.createElement('li');
+          li.textContent = slide.tips[i];
+          tutorialSlideTips.appendChild(li);
+        }
+      }
+      if (tutorialPrevButton) {
+        tutorialPrevButton.disabled = clampedIdx === 0;
+      }
+      const isLast = clampedIdx === total - 1;
+      if (tutorialNextButton) {
+        tutorialNextButton.classList.toggle('is-hidden', isLast);
+      }
+      if (tutorialFinishButton) {
+        tutorialFinishButton.classList.toggle('is-hidden', !isLast);
+        tutorialFinishButton.textContent = launchAfterTutorial ? 'Begin Mission' : 'Done';
+      }
+      if (tutorialSkipButton) {
+        tutorialSkipButton.textContent = launchAfterTutorial ? 'Skip Tutorial' : 'Return to Menu';
+      }
+    }
+
+    function startTutorialFlow({ launchMission = false } = {}) {
+      tutorialStepIndex = 0;
+      launchAfterTutorial = Boolean(launchMission);
+      renderTutorialSlide();
+      game.openTutorial();
+    }
+
+    function completeTutorialFlow() {
+      markTutorialCompleted();
+      const shouldLaunch = launchAfterTutorial;
+      launchAfterTutorial = false;
+      if (shouldLaunch) {
+        launchLevelWithTransition();
+      } else {
+        game.returnToTitle();
+      }
+    }
+
+    function showFatalBootError(message) {
+      if (loadingScreen) {
+        loadingScreen.classList.add('is-hidden');
+      }
+      if (bootErrorMessage && message) {
+        bootErrorMessage.textContent = message;
+      }
+      if (bootErrorScreen) {
+        bootErrorScreen.classList.remove('is-hidden');
+      }
+    }
 
     const input = new BombSweep.InputHandler(config, {
       onTogglePause: () => {
@@ -892,12 +1065,18 @@
     function syncScreens(mode) {
       const MODES = BombSweep.GAME_MODES;
       titleScreen.classList.toggle('is-hidden', mode !== MODES.TITLE);
+      if (tutorialScreen) {
+        tutorialScreen.classList.toggle('is-hidden', mode !== MODES.TUTORIAL);
+      }
       levelSelectScreen.classList.toggle('is-hidden', mode !== MODES.LEVEL_SELECT);
       if (achievementsScreen) {
         achievementsScreen.classList.toggle('is-hidden', mode !== MODES.ACHIEVEMENTS);
       }
       if (settingsScreen) {
         settingsScreen.classList.toggle('is-hidden', mode !== MODES.SETTINGS);
+      }
+      if (creditsScreen) {
+        creditsScreen.classList.toggle('is-hidden', mode !== MODES.CREDITS);
       }
       if (pauseMenuScreen) {
         pauseMenuScreen.classList.toggle('is-hidden', mode !== MODES.PAUSED);
@@ -977,6 +1156,11 @@
     }
 
     startButton.addEventListener('click', () => {
+      const progSummary = progress.getSummary();
+      if (!hasCompletedTutorial() && progSummary.completedCount === 0) {
+        startTutorialFlow({ launchMission: true });
+        return;
+      }
       launchLevelWithTransition();
     });
 
@@ -993,6 +1177,66 @@
     if (achievementsBackButton) {
       achievementsBackButton.addEventListener('click', () => {
         game.returnToTitle();
+      });
+    }
+
+    if (creditsButton) {
+      creditsButton.addEventListener('click', () => {
+        game.openCredits();
+      });
+    }
+
+    if (creditsBackButton) {
+      creditsBackButton.addEventListener('click', () => {
+        game.returnToTitle();
+      });
+    }
+
+    if (tutorialButton) {
+      tutorialButton.addEventListener('click', () => {
+        startTutorialFlow({ launchMission: false });
+      });
+    }
+
+    if (replayTutorialButton) {
+      replayTutorialButton.addEventListener('click', () => {
+        startTutorialFlow({ launchMission: false });
+      });
+    }
+
+    if (tutorialPrevButton) {
+      tutorialPrevButton.addEventListener('click', () => {
+        if (tutorialStepIndex > 0) {
+          tutorialStepIndex -= 1;
+          renderTutorialSlide();
+        }
+      });
+    }
+
+    if (tutorialNextButton) {
+      tutorialNextButton.addEventListener('click', () => {
+        if (tutorialStepIndex < TUTORIAL_SLIDES.length - 1) {
+          tutorialStepIndex += 1;
+          renderTutorialSlide();
+        }
+      });
+    }
+
+    if (tutorialFinishButton) {
+      tutorialFinishButton.addEventListener('click', () => {
+        completeTutorialFlow();
+      });
+    }
+
+    if (tutorialSkipButton) {
+      tutorialSkipButton.addEventListener('click', () => {
+        completeTutorialFlow();
+      });
+    }
+
+    if (bootReloadButton) {
+      bootReloadButton.addEventListener('click', () => {
+        window.location.reload();
       });
     }
 
@@ -1339,6 +1583,15 @@
       game.applySettings(audio.getSettings());
     }
 
+    // Apply version labels and dismiss boot loading screen
+    const verLabel = `v${config.VERSION || BombSweep.VERSION || '1.0.0'}`;
+    if (gameVersionPill) {
+      gameVersionPill.textContent = `${verLabel} RELEASE`;
+    }
+    if (creditsVersionLabel) {
+      creditsVersionLabel.textContent = `BOMB SWEEP ${verLabel}`;
+    }
+
     // Load initial selected level so arena preview and state are ready
     state.loadLevel(progress.getSelectedLevelId());
     if (audio) {
@@ -1346,16 +1599,40 @@
     }
     game.init();
     syncScreens(state.mode);
+    if (loadingScreen) {
+      loadingScreen.classList.add('is-hidden');
+    }
 
     BombSweep.instance = game;
     BombSweep.progress = progress;
     BombSweep.audio = audio;
     BombSweep.achievements = achievements;
+    BombSweep.tutorial = {
+      hasCompleted: hasCompletedTutorial,
+      markCompleted: markTutorialCompleted,
+      start: startTutorialFlow,
+    };
+  }
+
+  function safeBootstrap() {
+    try {
+      bootstrap();
+    } catch (err) {
+      const loading = document.getElementById('loading-screen');
+      const errOverlay = document.getElementById('boot-error-screen');
+      const errMsg = document.getElementById('boot-error-message');
+      if (loading) loading.classList.add('is-hidden');
+      if (errMsg) {
+        errMsg.textContent =
+          (err && err.message) || 'Bomb Sweep encountered an unexpected startup error.';
+      }
+      if (errOverlay) errOverlay.classList.remove('is-hidden');
+    }
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bootstrap);
+    document.addEventListener('DOMContentLoaded', safeBootstrap);
   } else {
-    bootstrap();
+    safeBootstrap();
   }
 })(window);

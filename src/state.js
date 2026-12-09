@@ -5,9 +5,11 @@
 
   const GAME_MODES = Object.freeze({
     TITLE: 'TITLE',
+    TUTORIAL: 'TUTORIAL',
     LEVEL_SELECT: 'LEVEL_SELECT',
     ACHIEVEMENTS: 'ACHIEVEMENTS',
     SETTINGS: 'SETTINGS',
+    CREDITS: 'CREDITS',
     PLAYING: 'PLAYING',
     PAUSED: 'PAUSED',
     LEVEL_COMPLETE: 'LEVEL_COMPLETE',
@@ -490,6 +492,10 @@
       return this.mode === GAME_MODES.TITLE;
     }
 
+    isTutorial() {
+      return this.mode === GAME_MODES.TUTORIAL;
+    }
+
     isLevelSelect() {
       return this.mode === GAME_MODES.LEVEL_SELECT;
     }
@@ -500,6 +506,10 @@
 
     isSettings() {
       return this.mode === GAME_MODES.SETTINGS;
+    }
+
+    isCredits() {
+      return this.mode === GAME_MODES.CREDITS;
     }
 
     isPlaying() {
