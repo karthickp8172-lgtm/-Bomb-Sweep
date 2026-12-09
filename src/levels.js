@@ -187,9 +187,11 @@
           {
             perBomb: 250,
             perFuseSecond: 10,
+            comboStepRate: 0.25,
+            maxComboMultiplier: 2.5,
             perTimeRemainingSecond: 15,
-            perRemainingMove: 0,
-            perRemainingPush: 0,
+            perRemainingMove: 3,
+            perRemainingPush: 6,
           },
           spec.scoring || {}
         )
@@ -244,6 +246,15 @@
       switches: [],
       gates: [],
       limits: { timeSeconds: 90, maxMoves: 80, maxPushes: 25 },
+      scoring: {
+        perBomb: 250,
+        perFuseSecond: 10,
+        comboStepRate: 0.25,
+        maxComboMultiplier: 2.5,
+        perTimeRemainingSecond: 15,
+        perRemainingMove: 3,
+        perRemainingPush: 6,
+      },
       objective: {
         title: 'OBJECTIVE // BOMB BASICS',
         text: 'Push the timed bomb (B1) into the green SAFE zone before its 45s fuse expires.',
@@ -317,6 +328,15 @@
         { id: 'G2', col: 8, row: 6, initiallyOpen: false },
       ],
       limits: { timeSeconds: 75, maxMoves: 70, maxPushes: 28 },
+      scoring: {
+        perBomb: 300,
+        perFuseSecond: 12,
+        comboStepRate: 0.25,
+        maxComboMultiplier: 2.5,
+        perTimeRemainingSecond: 18,
+        perRemainingMove: 4,
+        perRemainingPush: 8,
+      },
       objective: {
         title: 'OBJECTIVE // SWITCH & SURVIVE',
         text: 'Step on switches S1 & S2 to toggle gates G1 & G2, then push B1 & B2 to SAFE A & B.',
@@ -619,6 +639,21 @@
         },
       ],
       limits: { timeSeconds: 120, maxMoves: 260, maxPushes: 100 },
+      scoring: {
+        perBomb: 450,
+        perFuseSecond: 15,
+        comboStepRate: 0.25,
+        maxComboMultiplier: 2.5,
+        perTimeRemainingSecond: 25,
+        perRemainingMove: 7,
+        perRemainingPush: 14,
+      },
+      efficiencyBonus: {
+        label: 'CORE MASTER BONUS',
+        maxMovesForBonus: 180,
+        maxPushesForBonus: 70,
+        bonusPoints: 800,
+      },
       mechanics: { hazardsEnabled: true },
     }),
   ]);

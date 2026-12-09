@@ -789,16 +789,47 @@
       ctx.fillStyle = palette.HUD_BORDER;
       ctx.fillRect(0, HUD_HEIGHT - 2, LOGICAL_WIDTH, 2);
 
-      // Left: SCORE + Resource Counters
+      // Left: Animated SCORE + Combo & Score Delta Feedback
+      const shownScore =
+        typeof state.displayScore === 'number' ? state.displayScore : state.score;
+      const isPulsing = state.scorePulseRemaining > 0;
+
       ctx.textBaseline = 'top';
       ctx.textAlign = 'left';
       ctx.font = 'bold 11px "Courier New", monospace';
       ctx.fillStyle = palette.HUD_LABEL;
-      ctx.fillText('SCORE', 20, 10);
+      ctx.fillText('SCORE', 20, 8);
 
-      ctx.font = 'bold 24px "Courier New", monospace';
-      ctx.fillStyle = palette.HUD_SCORE;
-      ctx.fillText(formatScore(state.score), 20, 24);
+      ctx.save();
+      if (isPulsing) {
+        const pulseRatio = Math.min(1, state.scorePulseRemaining / 0.45);
+        const scale = 1 + pulseRatio * 0.1;
+        ctx.translate(20, 22);
+        ctx.scale(scale, scale);
+        ctx.font = 'bold 23px "Courier New", monospace';
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(formatScore(shownScore), 0, 0);
+      } else {
+        ctx.font = 'bold 23px "Courier New", monospace';
+        ctx.fillStyle = palette.HUD_SCORE;
+        ctx.fillText(formatScore(shownScore), 20, 22);
+      }
+      ctx.restore();
+
+      if (state.comboCount >= 2) {
+        ctx.font = 'bold 10px "Courier New", monospace';
+        ctx.fillStyle = palette.ACCENT_AMBER;
+        ctx.fillText(`COMBO x${state.comboCount}`, 20, 47);
+      } else if (state.lastScoreDelta) {
+        const delta = state.lastScoreDelta;
+        const alpha = Math.max(0, 1 - delta.elapsed / delta.duration);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = 'bold 10px "Courier New", monospace';
+        ctx.fillStyle = palette.ACCENT_GREEN;
+        ctx.fillText(`+${delta.amount} ${delta.label}`.trim(), 20, 47);
+        ctx.restore();
+      }
 
       // Left-Center: Objective Counter, Progress Bar & Resource Budget
       const securedBombs = state.getSecuredCount();

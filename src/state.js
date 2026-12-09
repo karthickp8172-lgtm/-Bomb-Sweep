@@ -6,6 +6,7 @@
   const GAME_MODES = Object.freeze({
     TITLE: 'TITLE',
     LEVEL_SELECT: 'LEVEL_SELECT',
+    ACHIEVEMENTS: 'ACHIEVEMENTS',
     PLAYING: 'PLAYING',
     PAUSED: 'PAUSED',
     LEVEL_COMPLETE: 'LEVEL_COMPLETE',
@@ -83,6 +84,12 @@
       this.limits = { timeSeconds: 0, maxMoves: 0, maxPushes: 0 };
 
       this.score = 0;
+      this.displayScore = 0;
+      this.scorePulseRemaining = 0;
+      this.lastScoreDelta = null;
+      this.comboCount = 0;
+      this.maxComboInLevel = 0;
+      this.bombShockCount = 0;
       this.timeRemaining = 0;
       this.elapsedTime = 0;
       this.movesUsed = 0;
@@ -278,6 +285,12 @@
 
       this.limits = { ...level.limits };
       this.score = 0;
+      this.displayScore = 0;
+      this.scorePulseRemaining = 0;
+      this.lastScoreDelta = null;
+      this.comboCount = 0;
+      this.maxComboInLevel = 0;
+      this.bombShockCount = 0;
       this.timeRemaining = level.limits.timeSeconds;
       this.elapsedTime = 0;
       this.movesUsed = 0;
@@ -336,6 +349,10 @@
 
     isLevelSelect() {
       return this.mode === GAME_MODES.LEVEL_SELECT;
+    }
+
+    isAchievements() {
+      return this.mode === GAME_MODES.ACHIEVEMENTS;
     }
 
     isPlaying() {

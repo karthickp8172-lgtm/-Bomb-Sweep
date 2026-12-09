@@ -30,6 +30,9 @@
               <button id="level-select-btn" class="secondary-btn" type="button">
                 Select Level
               </button>
+              <button id="achievements-btn" class="secondary-btn" type="button">
+                Achievements
+              </button>
             </div>
 
             <div class="controls-card" aria-label="Controls">
@@ -98,6 +101,32 @@
           <div class="hazard-strip" aria-hidden="true"></div>
         </div>
 
+        <!-- Achievements Overlay -->
+        <div id="achievements-screen" class="overlay-screen achievements-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="achievements-heading">
+          <div class="hazard-strip" aria-hidden="true"></div>
+
+          <div class="panel-content">
+            <div class="panel-header">
+              <div>
+                <p class="arcade-badge">CAREER MILESTONES</p>
+                <h2 id="achievements-heading" class="panel-title">ACHIEVEMENTS</h2>
+              </div>
+              <p id="achievements-summary" class="progress-summary">0 / 6 UNLOCKED</p>
+            </div>
+
+            <div id="achievements-grid" class="achievements-grid" role="list"></div>
+
+            <div class="panel-footer">
+              <span id="achievements-points" class="level-best">TOTAL BONUS EARNED: 0 PTS</span>
+              <button id="achievements-back-btn" class="secondary-btn" type="button">
+                Return to Menu
+              </button>
+            </div>
+          </div>
+
+          <div class="hazard-strip" aria-hidden="true"></div>
+        </div>
+
         <!-- Sector Entry Transition Banner -->
         <div id="level-transition" class="level-transition is-hidden" aria-live="polite">
           <p id="transition-badge" class="arcade-badge">SECTOR DEPLOYMENT</p>
@@ -128,6 +157,8 @@
   <script defer src="src/config.js"></script>
   <script defer src="src/levels.js"></script>
   <script defer src="src/progress.js"></script>
+  <script defer src="src/scoring.js"></script>
+  <script defer src="src/achievements.js"></script>
   <script defer src="src/audio.js"></script>
   <script defer src="src/safeZones.js"></script>
   <script defer src="src/hazards.js"></script>

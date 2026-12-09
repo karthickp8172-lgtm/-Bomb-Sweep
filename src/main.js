@@ -22,6 +22,7 @@
     const selectedLevelLabel = document.getElementById('selected-level-label');
     const startButton = document.getElementById('start-btn');
     const levelSelectButton = document.getElementById('level-select-btn');
+    const achievementsButton = document.getElementById('achievements-btn');
 
     const levelSelectScreen = document.getElementById('level-select-screen');
     const levelGrid = document.getElementById('level-grid');
@@ -30,6 +31,12 @@
     const cancelResetButton = document.getElementById('cancel-reset-btn');
     const launchSelectedButton = document.getElementById('launch-selected-btn');
     const backToTitleButton = document.getElementById('back-to-title-btn');
+
+    const achievementsScreen = document.getElementById('achievements-screen');
+    const achievementsGrid = document.getElementById('achievements-grid');
+    const achievementsSummary = document.getElementById('achievements-summary');
+    const achievementsPoints = document.getElementById('achievements-points');
+    const achievementsBackButton = document.getElementById('achievements-back-btn');
 
     const levelTransition = document.getElementById('level-transition');
     const transitionTitle = document.getElementById('transition-title');
@@ -64,6 +71,9 @@
       levelRegistry,
       config.GAME.STORAGE_KEY
     );
+    const achievements = BombSweep.AchievementManager
+      ? new BombSweep.AchievementManager(config.GAME.ACHIEVEMENTS_STORAGE_KEY)
+      : null;
     const audio = BombSweep.AudioManager ? new BombSweep.AudioManager() : null;
     const state = new BombSweep.StateManager(config, levelRegistry);
     const renderer = new BombSweep.Renderer(canvas, stageElement, frameElement, config);
@@ -90,7 +100,15 @@
       },
     });
 
-    game = new BombSweep.Game({ config, state, input, renderer, progress, audio });
+    game = new BombSweep.Game({
+      config,
+      state,
+      input,
+      renderer,
+      progress,
+      audio,
+      achievements,
+    });
 
     function disarmResetConfirmation() {
       resetArmed = false;
@@ -300,6 +318,62 @@
       }
     }
 
+    function renderAchievementsGrid() {
+      if (!achievements || !achievementsGrid) {
+        return;
+      }
+
+      const summary = achievements.getSummary();
+      if (achievementsSummary) {
+        achievementsSummary.textContent = `${summary.unlockedCount} / ${summary.totalCount} UNLOCKED`;
+      }
+      if (achievementsPoints) {
+        achievementsPoints.textContent = `TOTAL BONUS EARNED: ${summary.totalRewardPoints} PTS`;
+      }
+
+      const list = achievements.getAllWithStatus();
+      achievementsGrid.innerHTML = '';
+
+      for (let i = 0; i < list.length; i += 1) {
+        const item = list[i];
+        const card = document.createElement('article');
+        card.className = 'achievement-card';
+        card.setAttribute('role', 'listitem');
+        card.classList.add(item.unlocked ? 'is-unlocked' : 'is-locked');
+
+        const top = document.createElement('div');
+        top.className = 'achievement-top';
+
+        const titleEl = document.createElement('h3');
+        titleEl.className = 'achievement-title';
+        titleEl.textContent = item.title;
+
+        const pill = document.createElement('span');
+        pill.className = 'level-status-pill';
+        pill.classList.add(item.unlocked ? 'is-completed' : 'is-locked');
+        pill.textContent = item.unlocked ? '✓ UNLOCKED' : 'LOCKED';
+
+        top.appendChild(titleEl);
+        top.appendChild(pill);
+
+        const descEl = document.createElement('p');
+        descEl.className = 'achievement-desc';
+        descEl.textContent = item.description;
+
+        const rewardEl = document.createElement('span');
+        rewardEl.className = 'achievement-reward';
+        rewardEl.textContent = item.unlocked
+          ? `REWARD CLAIMED: +${item.rewardPoints} PTS`
+          : `REWARD: +${item.rewardPoints} PTS`;
+
+        card.appendChild(top);
+        card.appendChild(descEl);
+        card.appendChild(rewardEl);
+
+        achievementsGrid.appendChild(card);
+      }
+    }
+
     function renderResultOverlay(mode) {
       const isVictory = mode === BombSweep.GAME_MODES.LEVEL_COMPLETE;
       resultBadge.classList.toggle('is-success', isVictory);
@@ -338,6 +412,16 @@
           </div>`
           : '';
 
+        const achRow =
+          summary.newlyUnlockedAchievements &&
+          summary.newlyUnlockedAchievements.length > 0
+            ? `
+          <div class="result-achievements" style="grid-column: span 2;">
+            <strong>ACHIEVEMENT UNLOCKED (+${summary.achievementBonusPoints} PTS)</strong>
+            <span>${summary.newlyUnlockedAchievements.map((a) => a.title).join(' • ')}</span>
+          </div>`
+            : '';
+
         resultStats.innerHTML = `
           <div class="result-stat-item">
             <span class="result-stat-label">SCORE</span>
@@ -357,6 +441,7 @@
           </div>
           ${resourceRow}
           ${bonusRow}
+          ${achRow}
         `;
 
         resultNextButton.textContent = summary.hasNextLevel ? 'Continue' : 'Level Select';
@@ -407,6 +492,9 @@
       const MODES = BombSweep.GAME_MODES;
       titleScreen.classList.toggle('is-hidden', mode !== MODES.TITLE);
       levelSelectScreen.classList.toggle('is-hidden', mode !== MODES.LEVEL_SELECT);
+      if (achievementsScreen) {
+        achievementsScreen.classList.toggle('is-hidden', mode !== MODES.ACHIEVEMENTS);
+      }
       levelResultScreen.classList.toggle(
         'is-hidden',
         mode !== MODES.LEVEL_COMPLETE &&
@@ -429,6 +517,10 @@
         renderLevelSelectGrid();
       }
 
+      if (mode === MODES.ACHIEVEMENTS) {
+        renderAchievementsGrid();
+      }
+
       if (
         mode === MODES.LEVEL_COMPLETE ||
         mode === MODES.LEVEL_FAILED ||
@@ -449,6 +541,18 @@
     levelSelectButton.addEventListener('click', () => {
       game.openLevelSelect();
     });
+
+    if (achievementsButton) {
+      achievementsButton.addEventListener('click', () => {
+        game.openAchievements();
+      });
+    }
+
+    if (achievementsBackButton) {
+      achievementsBackButton.addEventListener('click', () => {
+        game.returnToTitle();
+      });
+    }
 
     backToTitleButton.addEventListener('click', () => {
       game.returnToTitle();
@@ -528,6 +632,7 @@
     BombSweep.instance = game;
     BombSweep.progress = progress;
     BombSweep.audio = audio;
+    BombSweep.achievements = achievements;
   }
 
   if (document.readyState === 'loading') {

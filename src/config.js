@@ -33,6 +33,15 @@
       ROUND_DURATION_SECONDS: 90,
       MAX_DELTA_SECONDS: 0.05,
       STORAGE_KEY: 'bomb_sweep_progress_v1',
+      ACHIEVEMENTS_STORAGE_KEY: 'bomb_sweep_achievements_v1',
+    }),
+
+    SCORING: Object.freeze({
+      COMBO_STEP_RATE: 0.25,
+      MAX_COMBO_MULTIPLIER: 2.5,
+      HUD_LERP_SPEED: 14,
+      SCORE_PULSE_SECONDS: 0.45,
+      SCORE_DELTA_DURATION: 1.25,
     }),
 
     PLAYER: Object.freeze({

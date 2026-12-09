@@ -4,13 +4,14 @@
   const BombSweep = global.BombSweep || (global.BombSweep = {});
 
   class Game {
-    constructor({ config, state, input, renderer, progress, audio }) {
+    constructor({ config, state, input, renderer, progress, audio, achievements }) {
       this.config = config;
       this.state = state;
       this.input = input;
       this.renderer = renderer;
       this.progress = progress || null;
       this.audio = audio || null;
+      this.achievements = achievements || null;
 
       this.rafId = null;
       this.isRunning = false;
@@ -89,6 +90,11 @@
       this.state.setMode(BombSweep.GAME_MODES.LEVEL_SELECT);
     }
 
+    openAchievements() {
+      this.input.clear();
+      this.state.setMode(BombSweep.GAME_MODES.ACHIEVEMENTS);
+    }
+
     nextLevel() {
       const next = this.state.levelRegistry.getNextLevel(this.state.currentLevelId);
       if (!next) {
@@ -150,6 +156,9 @@
       }
 
       this.state.elapsedTime += dt;
+      if (BombSweep.ScoringSystem) {
+        BombSweep.ScoringSystem.updateHudAnimation(this.state, this.config, dt);
+      }
 
       if (this.state.pendingOutcome) {
         this.updateActiveExplosions(dt);
@@ -426,8 +435,13 @@
       HazardSystem.updateHazards(this.state, this.config, dt, {
         onHazardWarning: (hazard, target) =>
           this.emitSound('hazard_warning', { hazardId: hazard.id, target }),
-        onBombShocked: (hazard, bomb) =>
-          this.emitSound('hazard_hit', { hazardId: hazard.id, bombId: bomb.id }),
+        onBombShocked: (hazard, bomb) => {
+          this.state.bombShockCount += 1;
+          if (BombSweep.ScoringSystem) {
+            BombSweep.ScoringSystem.resetCombo(this.state);
+          }
+          this.emitSound('hazard_hit', { hazardId: hazard.id, bombId: bomb.id });
+        },
         onPlayerKilled: (hazard) => {
           this.emitSound('hazard_hit', { hazardId: hazard.id });
           this.triggerGameOver(`Intercepted by Patrol Drone ${hazard.id}!`);
@@ -481,34 +495,33 @@
 
     completeLevel() {
       const level = this.state.currentLevelConfig;
-      const scoring = (level && level.scoring) || {};
-      const perTimeSec =
-        typeof scoring.perTimeRemainingSecond === 'number'
-          ? scoring.perTimeRemainingSecond
-          : this.config.BOMB.SCORE_PER_TIME_SECOND;
-      const perMove =
-        typeof scoring.perRemainingMove === 'number' ? scoring.perRemainingMove : 0;
-      const perPush =
-        typeof scoring.perRemainingPush === 'number' ? scoring.perRemainingPush : 0;
+      const ScoringSystem = BombSweep.ScoringSystem;
 
-      const timeBonus = Math.round(this.state.timeRemaining * perTimeSec);
-      const movesLeft = Math.max(0, this.state.limits.maxMoves - this.state.movesUsed);
-      const pushesLeft = Math.max(0, this.state.limits.maxPushes - this.state.pushesUsed);
-      const resourceBonus = movesLeft * perMove + pushesLeft * perPush;
+      const bonuses = ScoringSystem
+        ? ScoringSystem.calculateCompletionBonuses(this.state, this.config)
+        : {
+            timeBonus: Math.round(
+              this.state.timeRemaining * this.config.BOMB.SCORE_PER_TIME_SECOND
+            ),
+            resourceBonus: 0,
+            efficiencyBonusPoints: 0,
+            efficiencyBonusAwarded: false,
+            efficiencyBonusLabel: null,
+            efficiencyBonusTargets: null,
+            totalCompletionBonus: Math.round(
+              this.state.timeRemaining * this.config.BOMB.SCORE_PER_TIME_SECOND
+            ),
+          };
 
-      this.state.score += timeBonus + resourceBonus;
-
-      let efficiencyBonusPoints = 0;
-      let efficiencyBonusAwarded = false;
-      const bonusCfg = level && level.efficiencyBonus;
-      if (
-        bonusCfg &&
-        this.state.movesUsed <= bonusCfg.maxMovesForBonus &&
-        this.state.pushesUsed <= bonusCfg.maxPushesForBonus
-      ) {
-        efficiencyBonusPoints = bonusCfg.bonusPoints;
-        efficiencyBonusAwarded = true;
-        this.state.score += efficiencyBonusPoints;
+      if (ScoringSystem) {
+        ScoringSystem.addScore(
+          this.state,
+          this.config,
+          bonuses.totalCompletionBonus,
+          'CLEAR BONUS'
+        );
+      } else {
+        this.state.score += bonuses.totalCompletionBonus;
       }
 
       let progressResult = {
@@ -523,22 +536,71 @@
         });
       }
 
+      let achResult = { newlyUnlocked: [], newlyAwardedPoints: 0 };
+      if (this.achievements) {
+        const summary = this.progress
+          ? this.progress.getSummary()
+          : { completedCount: 1, total: this.state.levelRegistry.count() };
+
+        achResult = this.achievements.evaluateCompletion({
+          levelId: this.state.currentLevelId,
+          score: this.state.score,
+          movesUsed: this.state.movesUsed,
+          maxMoves: this.state.limits.maxMoves,
+          pushesUsed: this.state.pushesUsed,
+          maxPushes: this.state.limits.maxPushes,
+          playerHp: this.state.player.hp,
+          playerMaxHp: this.state.player.maxHp,
+          efficiencyBonusAwarded: bonuses.efficiencyBonusAwarded,
+          maxComboInLevel: this.state.maxComboInLevel,
+          bombShockCount: this.state.bombShockCount,
+          hazardsEnabled: Boolean(
+            level && level.mechanics && level.mechanics.hazardsEnabled
+          ),
+          completedCount: summary.completedCount,
+          totalLevels: summary.total,
+        });
+
+        if (achResult.newlyAwardedPoints > 0) {
+          if (ScoringSystem) {
+            ScoringSystem.addScore(
+              this.state,
+              this.config,
+              achResult.newlyAwardedPoints,
+              'ACHIEVEMENT'
+            );
+          } else {
+            this.state.score += achResult.newlyAwardedPoints;
+          }
+          if (this.progress) {
+            this.progress.completeLevel(this.state.currentLevelId, {
+              score: this.state.score,
+              timeRemaining: this.state.timeRemaining,
+              completionTime: this.state.elapsedTime,
+            });
+          }
+        }
+      }
+
+      this.state.displayScore = this.state.score;
+
       this.state.completionSummary = {
         levelId: this.state.currentLevelId,
         levelName: level.name,
         score: this.state.score,
         timeRemaining: this.state.timeRemaining,
         completionTime: this.state.elapsedTime,
-        timeBonus,
-        resourceBonus,
+        timeBonus: bonuses.timeBonus,
+        resourceBonus: bonuses.resourceBonus,
         movesUsed: this.state.movesUsed,
         pushesUsed: this.state.pushesUsed,
-        efficiencyBonusPoints,
-        efficiencyBonusAwarded,
-        efficiencyBonusLabel: bonusCfg ? bonusCfg.label : null,
-        efficiencyBonusTargets: bonusCfg
-          ? `<= ${bonusCfg.maxMovesForBonus} moves, <= ${bonusCfg.maxPushesForBonus} pushes`
-          : null,
+        maxComboInLevel: this.state.maxComboInLevel,
+        efficiencyBonusPoints: bonuses.efficiencyBonusPoints,
+        efficiencyBonusAwarded: bonuses.efficiencyBonusAwarded,
+        efficiencyBonusLabel: bonuses.efficiencyBonusLabel,
+        efficiencyBonusTargets: bonuses.efficiencyBonusTargets,
+        newlyUnlockedAchievements: achResult.newlyUnlocked,
+        achievementBonusPoints: achResult.newlyAwardedPoints,
         newlyUnlockedLevelId: progressResult.newlyUnlockedLevelId,
         hasNextLevel: Boolean(
           this.state.levelRegistry.getNextLevel(this.state.currentLevelId)
@@ -550,12 +612,18 @@
     }
 
     failLevel(reason) {
+      if (BombSweep.ScoringSystem) {
+        BombSweep.ScoringSystem.resetCombo(this.state);
+      }
       this.state.failureReason = reason;
       this.input.clear();
       this.state.setMode(BombSweep.GAME_MODES.LEVEL_FAILED);
     }
 
     triggerGameOver(reason) {
+      if (BombSweep.ScoringSystem) {
+        BombSweep.ScoringSystem.resetCombo(this.state);
+      }
       this.state.failureReason = reason;
       this.input.clear();
       this.state.setMode(BombSweep.GAME_MODES.GAME_OVER);

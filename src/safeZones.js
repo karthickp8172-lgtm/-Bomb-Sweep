@@ -62,21 +62,6 @@
   }
 
   function secureBomb(state, config, bomb, zone) {
-    const levelScoring =
-      state.currentLevelConfig && state.currentLevelConfig.scoring
-        ? state.currentLevelConfig.scoring
-        : null;
-    const perBomb =
-      levelScoring && typeof levelScoring.perBomb === 'number'
-        ? levelScoring.perBomb
-        : config.BOMB.SCORE_PER_BOMB;
-    const perFuseSecond =
-      levelScoring && typeof levelScoring.perFuseSecond === 'number'
-        ? levelScoring.perFuseSecond
-        : config.BOMB.SCORE_PER_FUSE_SECOND;
-
-    const points = perBomb + Math.round(bomb.fuseRemaining * perFuseSecond);
-
     bomb.x = zone.centerX;
     bomb.y = zone.centerY;
     bomb.fromX = zone.centerX;
@@ -92,15 +77,30 @@
     zone.occupiedByBombId = bomb.id;
     zone.rejectFlashRemaining = 0;
 
-    state.score += points;
+    let points = 0;
+    let comboCount = 1;
+    if (BombSweep.ScoringSystem) {
+      const breakdown = BombSweep.ScoringSystem.applyBombPlacementScore(
+        state,
+        config,
+        bomb
+      );
+      points = breakdown.totalPoints;
+      comboCount = breakdown.comboCount;
+    } else {
+      points = config.BOMB.SCORE_PER_BOMB + Math.round(bomb.fuseRemaining * config.BOMB.SCORE_PER_FUSE_SECOND);
+      state.score += points;
+    }
 
     if (Array.isArray(state.secureEffects)) {
+      const label =
+        comboCount >= 2 ? `+${points} (x${comboCount})` : `+${points} SECURED`;
       state.secureEffects.push({
         col: zone.col,
         row: zone.row,
         x: zone.centerX,
         y: zone.centerY,
-        label: `+${points} SECURED`,
+        label,
         kind: 'success',
         elapsed: 0,
         duration: 1.0,
@@ -140,6 +140,9 @@
         const points = secureBomb(state, config, bomb, zone);
         securedBombs.push({ bomb, zone, points });
       } else {
+        if (BombSweep.ScoringSystem) {
+          BombSweep.ScoringSystem.resetCombo(state);
+        }
         if (zone.rejectFlashRemaining <= 0) {
           zone.rejectFlashRemaining = 0.6;
           if (Array.isArray(state.secureEffects)) {
