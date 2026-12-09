@@ -10,6 +10,13 @@
       bestScores: {},
       bestTimes: {},
       bestTimeRemaining: {},
+      campaignScores: {},
+      campaignTimes: {},
+      campaignCompleted: false,
+      campaignRewardClaimed: false,
+      everCompletedCampaign: false,
+      campaignClearCount: 0,
+      lastCampaignCompletedAt: null,
       selectedLevelId: firstLevelId,
     };
   }
@@ -113,12 +120,62 @@
             ? parsedSelected
             : unlocked[unlocked.length - 1] || this.firstLevelId;
 
+        const bestScores = sanitizeNumericMap(parsed.bestScores, validIds);
+        const bestTimes = sanitizeNumericMap(parsed.bestTimes, validIds);
+        const bestTimeRemaining = sanitizeNumericMap(parsed.bestTimeRemaining, validIds);
+
+        // Maintain compatibility with legacy saves lacking campaign-run maps
+        const campaignScores = parsed.campaignScores
+          ? sanitizeNumericMap(parsed.campaignScores, validIds)
+          : {};
+        const campaignTimes = parsed.campaignTimes
+          ? sanitizeNumericMap(parsed.campaignTimes, validIds)
+          : {};
+        for (let i = 0; i < completed.length; i += 1) {
+          const cid = completed[i];
+          if (typeof campaignScores[cid] !== 'number' && typeof bestScores[cid] === 'number') {
+            campaignScores[cid] = bestScores[cid];
+          }
+          if (typeof campaignTimes[cid] !== 'number' && typeof bestTimes[cid] === 'number') {
+            campaignTimes[cid] = bestTimes[cid];
+          }
+        }
+
+        const allLevelsCompleted = levels.length > 0 && completed.length >= levels.length;
+        const everCompletedCampaign =
+          typeof parsed.everCompletedCampaign === 'boolean'
+            ? parsed.everCompletedCampaign || allLevelsCompleted
+            : allLevelsCompleted;
+        const campaignClearCount =
+          typeof parsed.campaignClearCount === 'number' &&
+          Number.isFinite(parsed.campaignClearCount) &&
+          parsed.campaignClearCount >= 0
+            ? Math.floor(parsed.campaignClearCount)
+            : allLevelsCompleted
+              ? 1
+              : 0;
+        const lastCampaignCompletedAt =
+          typeof parsed.lastCampaignCompletedAt === 'string'
+            ? parsed.lastCampaignCompletedAt
+            : null;
+        const campaignRewardClaimed =
+          typeof parsed.campaignRewardClaimed === 'boolean'
+            ? parsed.campaignRewardClaimed && allLevelsCompleted
+            : allLevelsCompleted;
+
         return {
           unlockedLevelIds: unlocked,
           completedLevelIds: completed,
-          bestScores: sanitizeNumericMap(parsed.bestScores, validIds),
-          bestTimes: sanitizeNumericMap(parsed.bestTimes, validIds),
-          bestTimeRemaining: sanitizeNumericMap(parsed.bestTimeRemaining, validIds),
+          bestScores,
+          bestTimes,
+          bestTimeRemaining,
+          campaignScores,
+          campaignTimes,
+          campaignCompleted: allLevelsCompleted,
+          campaignRewardClaimed,
+          everCompletedCampaign,
+          campaignClearCount,
+          lastCampaignCompletedAt,
           selectedLevelId,
         };
       } catch (_err) {
@@ -208,6 +265,7 @@
       if (score > prevBestScore) {
         this.data.bestScores[levelId] = score;
       }
+      this.data.campaignScores[levelId] = Math.max(0, Math.round(score));
 
       if (typeof completionTime === 'number' && Number.isFinite(completionTime) && completionTime >= 0) {
         const roundedElapsed = Math.round(completionTime * 10) / 10;
@@ -215,6 +273,7 @@
         if (typeof prevBestTime !== 'number' || roundedElapsed < prevBestTime) {
           this.data.bestTimes[levelId] = roundedElapsed;
         }
+        this.data.campaignTimes[levelId] = roundedElapsed;
       }
 
       const roundedRemaining = Math.max(0, Math.round(timeRemaining));
@@ -225,6 +284,9 @@
 
       const prevUnlocked = new Set(this.data.unlockedLevelIds);
       this.data.unlockedLevelIds = this.deriveUnlockedIds(this.data.completedLevelIds);
+      this.data.campaignCompleted =
+        this.levelRegistry.count() > 0 &&
+        this.data.completedLevelIds.length >= this.levelRegistry.count();
 
       let newlyUnlockedLevelId = null;
       const nextLevel = this.levelRegistry.getNextLevel(levelId);
@@ -243,25 +305,116 @@
       return {
         completedLevelId: levelId,
         newlyUnlockedLevelId,
+        campaignCompleted: this.data.campaignCompleted,
         rejected: false,
+      };
+    }
+
+    hasCompletedCampaign() {
+      const total = this.levelRegistry.count();
+      return Boolean(
+        total > 0 &&
+          this.data.campaignCompleted &&
+          this.data.completedLevelIds.length >= total
+      );
+    }
+
+    hasEverCompletedCampaign() {
+      return Boolean(this.data.everCompletedCampaign || this.hasCompletedCampaign());
+    }
+
+    recordCampaignVictory() {
+      if (!this.hasCompletedCampaign()) {
+        return {
+          completed: false,
+          rewardNewlyAwarded: false,
+          campaignClearCount: this.data.campaignClearCount || 0,
+        };
+      }
+
+      const rewardNewlyAwarded = !this.data.campaignRewardClaimed;
+      this.data.campaignRewardClaimed = true;
+      this.data.everCompletedCampaign = true;
+      this.data.campaignClearCount = (this.data.campaignClearCount || 0) + 1;
+      this.data.lastCampaignCompletedAt = new Date().toISOString();
+      this.save();
+
+      return {
+        completed: true,
+        rewardNewlyAwarded,
+        campaignClearCount: this.data.campaignClearCount,
       };
     }
 
     getSummary() {
       const total = this.levelRegistry.count();
+      const levels = this.levelRegistry.getAll();
       let totalBestScore = 0;
-      const keys = Object.keys(this.data.bestScores);
-      for (let i = 0; i < keys.length; i += 1) {
-        totalBestScore += this.data.bestScores[keys[i]] || 0;
+      let totalBestTime = 0;
+      let campaignScore = 0;
+      let campaignTime = 0;
+
+      for (let i = 0; i < levels.length; i += 1) {
+        const id = levels[i].id;
+        const bestS = this.data.bestScores[id] || 0;
+        const bestT = typeof this.data.bestTimes[id] === 'number' ? this.data.bestTimes[id] : 0;
+        totalBestScore += bestS;
+        totalBestTime += bestT;
+
+        if (this.isCompleted(id)) {
+          campaignScore +=
+            typeof this.data.campaignScores[id] === 'number'
+              ? this.data.campaignScores[id]
+              : bestS;
+          campaignTime +=
+            typeof this.data.campaignTimes[id] === 'number'
+              ? this.data.campaignTimes[id]
+              : bestT;
+        }
       }
+
+      const roundedCampaignTime = Math.round(campaignTime * 10) / 10;
+      const roundedBestTime = Math.round(totalBestTime * 10) / 10;
+
       return {
         total,
         unlockedCount: this.data.unlockedLevelIds.length,
         completedCount: this.data.completedLevelIds.length,
         totalBestScore,
+        totalBestTime: roundedBestTime,
+        campaignScore,
+        campaignTime: roundedCampaignTime,
+        campaignCompleted: this.hasCompletedCampaign(),
+        everCompletedCampaign: this.hasEverCompletedCampaign(),
+        campaignClearCount: this.data.campaignClearCount || 0,
+        lastCampaignCompletedAt: this.data.lastCampaignCompletedAt || null,
         unlockedLevelIds: [...this.data.unlockedLevelIds],
         completedLevelIds: [...this.data.completedLevelIds],
       };
+    }
+
+    /**
+     * Starts a new campaign by resetting active level progression while
+     * preserving permanent best-score, best-time, and career clear records.
+     */
+    startNewGame() {
+      this.data = {
+        unlockedLevelIds: [this.firstLevelId],
+        completedLevelIds: [],
+        bestScores: { ...this.data.bestScores },
+        bestTimes: { ...this.data.bestTimes },
+        bestTimeRemaining: { ...this.data.bestTimeRemaining },
+        campaignScores: {},
+        campaignTimes: {},
+        campaignCompleted: false,
+        campaignRewardClaimed: false,
+        everCompletedCampaign: Boolean(this.data.everCompletedCampaign),
+        campaignClearCount: this.data.campaignClearCount || 0,
+        lastCampaignCompletedAt: this.data.lastCampaignCompletedAt || null,
+        selectedLevelId: this.firstLevelId,
+      };
+      this.save();
+      return this.getSummary();
     }
 
     resetProgress() {

@@ -134,6 +134,16 @@
       return this.startGame(next.id);
     }
 
+    startNewCampaign() {
+      this.input.clear();
+      if (this.progress && typeof this.progress.startNewGame === 'function') {
+        this.progress.startNewGame();
+      }
+      const firstLevel = this.state.levelRegistry.getFirstLevel();
+      const targetId = firstLevel ? firstLevel.id : 1;
+      return this.startGame(targetId);
+    }
+
     togglePause() {
       if (this.state.isPlaying()) {
         this.input.clear();
@@ -190,7 +200,34 @@
     }
 
     update(dt) {
-      if (!this.state.isPlaying() || dt <= 0) {
+      if (dt <= 0) {
+        return;
+      }
+
+      if (this.state.isFinalVictory()) {
+        const reduced = this.isReducedMotion();
+        if (BombSweep.EffectsSystem) {
+          BombSweep.EffectsSystem.update(this.state, this.config, dt, {
+            reducedMotion: reduced,
+          });
+          if (this.state.celebrationTimer > 0) {
+            this.state.celebrationTimer = Math.max(0, this.state.celebrationTimer - dt);
+            this.state.celebrationCooldown -= dt;
+            if (this.state.celebrationCooldown <= 0) {
+              this.state.celebrationCooldown = reduced ? 1.1 : 0.42;
+              BombSweep.EffectsSystem.spawnVictoryFireworks(
+                this.state,
+                this.config,
+                this.state.arena,
+                { reducedMotion: reduced }
+              );
+            }
+          }
+        }
+        return;
+      }
+
+      if (!this.state.isPlaying()) {
         return;
       }
 
@@ -637,7 +674,41 @@
       });
     }
 
+    canTriggerFinalVictory() {
+      if (
+        !this.state.currentLevelConfig ||
+        !this.state.player ||
+        !this.state.player.alive
+      ) {
+        return false;
+      }
+      const next = this.state.levelRegistry.getNextLevel(this.state.currentLevelId);
+      if (next) {
+        return false;
+      }
+      if (!this.state.areAllBombsSecured()) {
+        return false;
+      }
+      if (
+        this.progress &&
+        typeof this.progress.hasCompletedCampaign === 'function' &&
+        !this.progress.hasCompletedCampaign()
+      ) {
+        return false;
+      }
+      return true;
+    }
+
     completeLevel() {
+      if (
+        !this.state.isPlaying() ||
+        this.state.completionAwarded ||
+        !this.state.areAllBombsSecured()
+      ) {
+        return false;
+      }
+      this.state.completionAwarded = true;
+
       const level = this.state.currentLevelConfig;
       const ScoringSystem = BombSweep.ScoringSystem;
 
@@ -734,7 +805,31 @@
             completedCount: 1,
             total: this.state.levelRegistry.count(),
             totalBestScore: this.state.score,
+            totalBestTime: this.state.elapsedTime,
+            campaignScore: this.state.score,
+            campaignTime: this.state.elapsedTime,
+            campaignCompleted: false,
+            campaignClearCount: 0,
           };
+
+      const isFinalVictory = this.canTriggerFinalVictory();
+      let victoryRecord = {
+        completed: isFinalVictory,
+        rewardNewlyAwarded: isFinalVictory,
+        campaignClearCount: finalSummary.campaignClearCount || 0,
+      };
+      if (
+        isFinalVictory &&
+        this.progress &&
+        typeof this.progress.recordCampaignVictory === 'function'
+      ) {
+        victoryRecord = this.progress.recordCampaignVictory();
+      }
+
+      const postVictorySummary = this.progress ? this.progress.getSummary() : finalSummary;
+      const achSummary = this.achievements
+        ? this.achievements.getSummary()
+        : { unlockedCount: 0, totalCount: 0, totalRewardPoints: 0 };
 
       this.state.completionSummary = {
         levelId: this.state.currentLevelId,
@@ -754,22 +849,66 @@
         efficiencyBonusTargets: bonuses.efficiencyBonusTargets,
         newlyUnlockedAchievements: achResult.newlyUnlocked,
         achievementBonusPoints: achResult.newlyAwardedPoints,
+        achievementsUnlockedCount: achSummary.unlockedCount,
+        achievementsTotalCount: achSummary.totalCount,
+        achievementTotalRewardPoints: achSummary.totalRewardPoints,
         newlyUnlockedLevelId: progressResult.newlyUnlockedLevelId,
-        completedAllLevels: finalSummary.completedCount >= finalSummary.total,
-        completedCount: finalSummary.completedCount,
-        totalLevels: finalSummary.total,
-        campaignTotalScore: finalSummary.totalBestScore || this.state.score,
+        isFinalVictory,
+        completedAllLevels:
+          isFinalVictory ||
+          postVictorySummary.completedCount >= postVictorySummary.total,
+        completedCount: postVictorySummary.completedCount,
+        totalLevels: postVictorySummary.total,
+        campaignTotalScore:
+          postVictorySummary.campaignScore ||
+          postVictorySummary.totalBestScore ||
+          this.state.score,
+        campaignBestTotalScore:
+          postVictorySummary.totalBestScore || this.state.score,
+        campaignTotalTime:
+          postVictorySummary.campaignTime || this.state.elapsedTime,
+        campaignBestTotalTime:
+          postVictorySummary.totalBestTime || this.state.elapsedTime,
+        campaignClearCount: victoryRecord.campaignClearCount || 1,
+        campaignRewardNewlyAwarded: Boolean(victoryRecord.rewardNewlyAwarded),
         hasNextLevel: Boolean(
           this.state.levelRegistry.getNextLevel(this.state.currentLevelId)
         ),
       };
 
-      this.emitSound('level_complete', { levelId: this.state.currentLevelId });
       if (this.audio && typeof this.audio.stopMusic === 'function') {
         this.audio.stopMusic();
       }
       this.input.clear();
-      this.state.setMode(BombSweep.GAME_MODES.LEVEL_COMPLETE);
+
+      if (isFinalVictory) {
+        this.emitSound('campaign_victory', { levelId: this.state.currentLevelId });
+        if (BombSweep.EffectsSystem) {
+          const reduced = this.isReducedMotion();
+          BombSweep.EffectsSystem.spawnVictoryFireworks(
+            this.state,
+            this.config,
+            this.state.arena,
+            { reducedMotion: reduced }
+          );
+          if (!reduced) {
+            BombSweep.EffectsSystem.spawnVictoryFireworks(
+              this.state,
+              this.config,
+              this.state.arena,
+              { reducedMotion: false }
+            );
+          }
+          this.state.celebrationTimer = reduced ? 1.5 : 4.5;
+          this.state.celebrationCooldown = 0.4;
+        }
+        this.state.setMode(BombSweep.GAME_MODES.FINAL_VICTORY);
+      } else {
+        this.emitSound('level_complete', { levelId: this.state.currentLevelId });
+        this.state.setMode(BombSweep.GAME_MODES.LEVEL_COMPLETE);
+      }
+
+      return true;
     }
 
     failLevel(reason) {

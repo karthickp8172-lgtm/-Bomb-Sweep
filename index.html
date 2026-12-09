@@ -76,7 +76,10 @@
                 <p class="arcade-badge">CAMPAIGN SECTORS</p>
                 <h2 id="level-select-heading" class="panel-title">SELECT LEVEL</h2>
               </div>
-              <p id="progress-summary" class="progress-summary">0 / 5 COMPLETED</p>
+              <div class="level-select-meta">
+                <span id="campaign-complete-badge" class="campaign-complete-badge is-hidden">★ CAMPAIGN COMPLETED</span>
+                <p id="progress-summary" class="progress-summary">0 / 5 COMPLETED</p>
+              </div>
             </div>
 
             <div id="level-grid" class="level-grid" role="list"></div>
@@ -210,6 +213,36 @@
               <button id="result-retry-btn" class="secondary-btn" type="button">Replay Level</button>
               <button id="result-levels-btn" class="secondary-btn" type="button">Level Select</button>
               <button id="result-title-btn" class="secondary-btn" type="button">Title</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Final Campaign Victory Overlay -->
+        <div id="final-victory-screen" class="overlay-screen final-victory-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+          <div class="victory-card">
+            <div class="victory-crest" aria-hidden="true">★ 5 / 5 SECTORS SECURED ★</div>
+            <p id="victory-badge" class="arcade-badge is-success">OPERATION COMPLETE // CAMPAIGN VICTORY</p>
+            <h2 id="victory-title" class="victory-title">ULTIMATE VICTORY!</h2>
+            <p id="victory-message" class="victory-message"></p>
+
+            <div id="victory-stats" class="victory-stats"></div>
+            <div id="victory-achievements" class="victory-achievements"></div>
+
+            <div id="victory-new-game-confirm" class="new-game-confirm is-hidden" role="alertdialog" aria-labelledby="new-game-confirm-text">
+              <p id="new-game-confirm-text" class="new-game-confirm-text">
+                Start a New Game? Campaign level unlocks will reset to Sector 01. Permanent Best Scores and Achievements are preserved.
+              </p>
+              <div class="new-game-confirm-actions">
+                <button id="victory-confirm-new-game-btn" class="danger-outline-btn is-armed" type="button">Confirm New Game</button>
+                <button id="victory-cancel-new-game-btn" class="secondary-btn" type="button">Cancel</button>
+              </div>
+            </div>
+
+            <div id="victory-actions" class="result-actions">
+              <button id="victory-replay-btn" class="start-btn" type="button">Replay Level 5</button>
+              <button id="victory-levels-btn" class="secondary-btn" type="button">Return to Level Select</button>
+              <button id="victory-new-game-btn" class="secondary-btn" type="button">New Game</button>
+              <button id="victory-achievements-btn" class="secondary-btn" type="button">Achievements</button>
             </div>
           </div>
         </div>

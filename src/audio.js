@@ -47,6 +47,17 @@
         { freq: 1046.5, duration: 0.22, type: 'triangle', gain: 0.16, offset: 0.24 },
       ],
     }),
+    campaign_victory: Object.freeze({
+      notes: [
+        { freq: 523.25, duration: 0.09, type: 'triangle', gain: 0.15, offset: 0 },
+        { freq: 659.25, duration: 0.09, type: 'triangle', gain: 0.15, offset: 0.08 },
+        { freq: 783.99, duration: 0.09, type: 'triangle', gain: 0.15, offset: 0.16 },
+        { freq: 1046.5, duration: 0.14, type: 'triangle', gain: 0.17, offset: 0.24 },
+        { freq: 783.99, duration: 0.09, type: 'sine', gain: 0.14, offset: 0.37 },
+        { freq: 1046.5, duration: 0.28, type: 'triangle', gain: 0.18, offset: 0.45 },
+        { freq: 1318.51, duration: 0.32, type: 'sine', gain: 0.14, offset: 0.48 },
+      ],
+    }),
     level_fail: Object.freeze({
       notes: [
         { freq: 311.13, duration: 0.14, type: 'sawtooth', gain: 0.12, offset: 0 },

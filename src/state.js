@@ -11,6 +11,7 @@
     PLAYING: 'PLAYING',
     PAUSED: 'PAUSED',
     LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+    FINAL_VICTORY: 'FINAL_VICTORY',
     LEVEL_FAILED: 'LEVEL_FAILED',
     GAME_OVER: 'GAME_OVER',
   });
@@ -102,7 +103,10 @@
       this.lastPlayerTile = { col: 0, row: 0 };
       this.failureReason = '';
       this.pendingOutcome = null;
+      this.completionAwarded = false;
       this.completionSummary = null;
+      this.celebrationTimer = 0;
+      this.celebrationCooldown = 0;
 
       this.loadLevel(this.currentLevelId);
     }
@@ -306,7 +310,10 @@
       this.pushesUsed = 0;
       this.failureReason = '';
       this.pendingOutcome = null;
+      this.completionAwarded = false;
       this.completionSummary = null;
+      this.celebrationTimer = 0;
+      this.celebrationCooldown = 0;
     }
 
     setMode(nextMode) {
@@ -352,6 +359,10 @@
       return remaining;
     }
 
+    areAllBombsSecured() {
+      return this.bombs.length > 0 && this.getSecuredCount() === this.bombs.length;
+    }
+
     isTitle() {
       return this.mode === GAME_MODES.TITLE;
     }
@@ -377,7 +388,14 @@
     }
 
     isLevelComplete() {
-      return this.mode === GAME_MODES.LEVEL_COMPLETE;
+      return (
+        this.mode === GAME_MODES.LEVEL_COMPLETE ||
+        this.mode === GAME_MODES.FINAL_VICTORY
+      );
+    }
+
+    isFinalVictory() {
+      return this.mode === GAME_MODES.FINAL_VICTORY;
     }
 
     isLevelFailed() {

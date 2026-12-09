@@ -187,12 +187,54 @@
     }
   }
 
+  function spawnVictoryFireworks(state, config, arena, options = {}) {
+    const reduced = Boolean(options.reducedMotion);
+    const canvasCfg = config.CANVAS || { LOGICAL_WIDTH: 960, LOGICAL_HEIGHT: 640, HUD_HEIGHT: 64 };
+    const areaLeft = arena ? arena.offsetX : 80;
+    const areaTop = arena ? arena.offsetY : canvasCfg.HUD_HEIGHT + 40;
+    const areaWidth = arena ? arena.cols * arena.tileSize : canvasCfg.LOGICAL_WIDTH - 160;
+    const areaHeight = arena ? arena.rows * arena.tileSize : canvasCfg.LOGICAL_HEIGHT - canvasCfg.HUD_HEIGHT - 80;
+
+    const originX =
+      typeof options.x === 'number'
+        ? options.x
+        : areaLeft + areaWidth * (0.18 + Math.random() * 0.64);
+    const originY =
+      typeof options.y === 'number'
+        ? options.y
+        : areaTop + areaHeight * (0.2 + Math.random() * 0.55);
+
+    const count = reduced ? 4 : 18;
+    const colors = ['#fbbf24', '#22c55e', '#38bdf8', '#f472b6', '#fef08a', '#a78bfa'];
+    const batch = [];
+
+    for (let i = 0; i < count; i += 1) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+      const speed = reduced ? 28 : 52 + Math.random() * 115;
+      batch.push({
+        x: originX,
+        y: originY,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 18,
+        drag: 1.85,
+        size: reduced ? 3.5 : 3 + Math.random() * 3.5,
+        color: colors[i % colors.length],
+        elapsed: 0,
+        life: reduced ? 0.5 : 0.75 + Math.random() * 0.45,
+        shape: i % 2 === 0 ? 'circle' : 'square',
+      });
+    }
+
+    pushParticles(state, config, batch);
+  }
+
   BombSweep.EffectsSystem = Object.freeze({
     createShakeState,
     triggerShake,
     spawnExplosionParticles,
     spawnObstacleParticles,
     spawnSecuredParticles,
+    spawnVictoryFireworks,
     update,
   });
 })(window);

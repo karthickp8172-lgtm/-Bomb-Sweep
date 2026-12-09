@@ -27,6 +27,7 @@
 
     const levelSelectScreen = document.getElementById('level-select-screen');
     const levelGrid = document.getElementById('level-grid');
+    const campaignCompleteBadge = document.getElementById('campaign-complete-badge');
     const progressSummary = document.getElementById('progress-summary');
     const resetProgressButton = document.getElementById('reset-progress-btn');
     const cancelResetButton = document.getElementById('cancel-reset-btn');
@@ -62,6 +63,21 @@
     const resultRetryButton = document.getElementById('result-retry-btn');
     const resultLevelsButton = document.getElementById('result-levels-btn');
     const resultTitleButton = document.getElementById('result-title-btn');
+
+    const finalVictoryScreen = document.getElementById('final-victory-screen');
+    const victoryBadge = document.getElementById('victory-badge');
+    const victoryTitle = document.getElementById('victory-title');
+    const victoryMessage = document.getElementById('victory-message');
+    const victoryStats = document.getElementById('victory-stats');
+    const victoryAchievements = document.getElementById('victory-achievements');
+    const victoryNewGameConfirm = document.getElementById('victory-new-game-confirm');
+    const victoryConfirmNewGameBtn = document.getElementById('victory-confirm-new-game-btn');
+    const victoryCancelNewGameBtn = document.getElementById('victory-cancel-new-game-btn');
+    const victoryActions = document.getElementById('victory-actions');
+    const victoryReplayButton = document.getElementById('victory-replay-btn');
+    const victoryLevelsButton = document.getElementById('victory-levels-btn');
+    const victoryNewGameButton = document.getElementById('victory-new-game-btn');
+    const victoryAchievementsButton = document.getElementById('victory-achievements-btn');
 
     if (
       !canvas ||
@@ -134,6 +150,15 @@
       }
     }
 
+    function disarmNewGameConfirmation() {
+      if (victoryNewGameConfirm) {
+        victoryNewGameConfirm.classList.add('is-hidden');
+      }
+      if (victoryActions) {
+        victoryActions.classList.remove('is-hidden');
+      }
+    }
+
     function showLevelTransition(levelConfig) {
       if (!levelTransition || !transitionTitle || !transitionMeta || !levelConfig) {
         return;
@@ -182,6 +207,17 @@
       const summary = progress.getSummary();
       if (progressSummary) {
         progressSummary.textContent = `${summary.completedCount} / ${summary.total} COMPLETED (${summary.unlockedCount} UNLOCKED)`;
+      }
+      if (campaignCompleteBadge) {
+        if (summary.campaignCompleted) {
+          campaignCompleteBadge.classList.remove('is-hidden');
+          campaignCompleteBadge.textContent =
+            summary.campaignClearCount > 1
+              ? `★ CAMPAIGN COMPLETED (${summary.campaignClearCount}x)`
+              : '★ CAMPAIGN COMPLETED';
+        } else {
+          campaignCompleteBadge.classList.add('is-hidden');
+        }
       }
 
       const selectedId = progress.getSelectedLevelId();
@@ -285,10 +321,12 @@
         bestEl.className = 'level-best';
         if (completed) {
           bestEl.textContent = `BEST: ${bestScore} PTS • ${formatCompletionSeconds(bestTime)}`;
+        } else if (unlocked && bestScore > 0) {
+          bestEl.textContent = `BEST RECORD: ${bestScore} PTS • ${formatCompletionSeconds(bestTime)}`;
         } else if (unlocked) {
           bestEl.textContent = 'BEST: NOT CLEARED';
         } else {
-          bestEl.textContent = 'LOCKED SECTOR';
+          bestEl.textContent = bestScore > 0 ? `LOCKED • RECORD: ${bestScore} PTS` : 'LOCKED SECTOR';
         }
 
         const playBtn = document.createElement('button');
@@ -562,6 +600,118 @@
       }
     }
 
+    function renderFinalVictoryOverlay() {
+      if (!finalVictoryScreen) {
+        return;
+      }
+
+      const summary = state.completionSummary || {};
+      const campaignEligible =
+        Boolean(summary.isFinalVictory) &&
+        (!progress || progress.hasCompletedCampaign());
+
+      if (!campaignEligible) {
+        finalVictoryScreen.classList.add('is-hidden');
+        return;
+      }
+
+      disarmNewGameConfirmation();
+
+      const progressSummaryData = progress ? progress.getSummary() : null;
+      const achSummary = achievements
+        ? achievements.getSummary()
+        : { unlockedCount: 0, totalCount: 0, totalRewardPoints: 0 };
+
+      const completedCount =
+        (progressSummaryData && progressSummaryData.completedCount) ||
+        summary.completedCount ||
+        5;
+      const totalLevels =
+        (progressSummaryData && progressSummaryData.total) ||
+        summary.totalLevels ||
+        5;
+      const totalCampaignScore =
+        (progressSummaryData && progressSummaryData.campaignScore) ||
+        summary.campaignTotalScore ||
+        summary.score ||
+        0;
+      const bestCareerScore =
+        (progressSummaryData && progressSummaryData.totalBestScore) ||
+        summary.campaignBestTotalScore ||
+        totalCampaignScore;
+      const totalCompletionTime =
+        (progressSummaryData && progressSummaryData.campaignTime) ||
+        summary.campaignTotalTime ||
+        summary.completionTime ||
+        0;
+      const clearCount =
+        (progressSummaryData && progressSummaryData.campaignClearCount) ||
+        summary.campaignClearCount ||
+        1;
+
+      if (victoryBadge) {
+        victoryBadge.textContent = summary.campaignRewardNewlyAwarded
+          ? `ALL ${totalLevels} SECTORS CLEARED // FIRST CAMPAIGN CLEAR`
+          : `ALL ${totalLevels} SECTORS CLEARED // CAMPAIGN CLEAR #${clearCount}`;
+      }
+      if (victoryTitle) {
+        victoryTitle.textContent = 'ULTIMATE VICTORY!';
+      }
+      if (victoryMessage) {
+        victoryMessage.textContent = `Bomb Sweep campaign neutralized! Permanent Best Total: ${bestCareerScore} PTS • Total Career Clears: ${clearCount}.`;
+      }
+
+      if (victoryStats) {
+        victoryStats.innerHTML = `
+          <div class="result-stat-item">
+            <span class="result-stat-label">TOTAL SCORE</span>
+            <span class="result-stat-value">${totalCampaignScore} PTS</span>
+          </div>
+          <div class="result-stat-item">
+            <span class="result-stat-label">TOTAL TIME</span>
+            <span class="result-stat-value">${formatCompletionSeconds(totalCompletionTime)}</span>
+          </div>
+          <div class="result-stat-item">
+            <span class="result-stat-label">COMPLETED LEVELS</span>
+            <span class="result-stat-value">${completedCount} / ${totalLevels}</span>
+          </div>
+          <div class="result-stat-item">
+            <span class="result-stat-label">LEVEL 5 CLEAR</span>
+            <span class="result-stat-value">${summary.score || 0} PTS (${formatCompletionSeconds(summary.completionTime)})</span>
+          </div>
+          <div class="result-stat-item">
+            <span class="result-stat-label">BEST TOTAL SCORE</span>
+            <span class="result-stat-value">${bestCareerScore} PTS</span>
+          </div>
+          <div class="result-stat-item">
+            <span class="result-stat-label">ACHIEVEMENTS EARNED</span>
+            <span class="result-stat-value">${achSummary.unlockedCount} / ${achSummary.totalCount}</span>
+          </div>
+        `;
+      }
+
+      if (victoryAchievements) {
+        const unlockedList = achievements
+          ? achievements.getAllWithStatus().filter((a) => a.unlocked)
+          : [];
+        const newUnlockNames =
+          summary.newlyUnlockedAchievements && summary.newlyUnlockedAchievements.length > 0
+            ? `NEW THIS CLEAR: ${summary.newlyUnlockedAchievements.map((a) => a.title).join(' • ')} (+${summary.achievementBonusPoints} PTS)`
+            : summary.campaignRewardNewlyAwarded
+              ? 'CAMPAIGN COMPLETION RECORDED & SAVED'
+              : 'REPLAY CLEAR RECORDED (DUPLICATE COMPLETION REWARDS SKIPPED)';
+
+        victoryAchievements.innerHTML = `
+          <strong>${newUnlockNames}</strong>
+          <span>${
+            unlockedList.length > 0
+              ? `Earned (${unlockedList.length}/${achSummary.totalCount}): ${unlockedList.map((a) => a.title).join(' • ')}`
+              : 'No permanent achievements unlocked yet.'
+          }</span>
+        `;
+      }
+    }
+
     function syncScreens(mode) {
       const MODES = BombSweep.GAME_MODES;
       titleScreen.classList.toggle('is-hidden', mode !== MODES.TITLE);
@@ -578,9 +728,19 @@
           mode !== MODES.LEVEL_FAILED &&
           mode !== MODES.GAME_OVER
       );
+      if (finalVictoryScreen) {
+        const allowVictoryScreen =
+          mode === MODES.FINAL_VICTORY &&
+          Boolean(state.completionSummary && state.completionSummary.isFinalVictory) &&
+          (!progress || progress.hasCompletedCampaign());
+        finalVictoryScreen.classList.toggle('is-hidden', !allowVictoryScreen);
+      }
 
       if (mode !== MODES.LEVEL_SELECT) {
         disarmResetConfirmation();
+      }
+      if (mode !== MODES.FINAL_VICTORY) {
+        disarmNewGameConfirmation();
       }
 
       if (mode === MODES.TITLE) {
@@ -608,6 +768,10 @@
         mode === MODES.GAME_OVER
       ) {
         renderResultOverlay(mode);
+      }
+
+      if (mode === MODES.FINAL_VICTORY) {
+        renderFinalVictoryOverlay();
       }
     }
 
@@ -749,6 +913,58 @@
     resultTitleButton.addEventListener('click', () => {
       game.returnToTitle();
     });
+
+    if (victoryReplayButton) {
+      victoryReplayButton.addEventListener('click', () => {
+        if (audio) {
+          audio.unlock();
+        }
+        game.restartLevel();
+      });
+    }
+
+    if (victoryLevelsButton) {
+      victoryLevelsButton.addEventListener('click', () => {
+        game.openLevelSelect();
+      });
+    }
+
+    if (victoryAchievementsButton) {
+      victoryAchievementsButton.addEventListener('click', () => {
+        game.openAchievements();
+      });
+    }
+
+    if (victoryNewGameButton) {
+      victoryNewGameButton.addEventListener('click', () => {
+        if (victoryNewGameConfirm) {
+          victoryNewGameConfirm.classList.remove('is-hidden');
+        }
+        if (victoryActions) {
+          victoryActions.classList.add('is-hidden');
+        }
+      });
+    }
+
+    if (victoryCancelNewGameBtn) {
+      victoryCancelNewGameBtn.addEventListener('click', () => {
+        disarmNewGameConfirmation();
+      });
+    }
+
+    if (victoryConfirmNewGameBtn) {
+      victoryConfirmNewGameBtn.addEventListener('click', () => {
+        if (audio) {
+          audio.unlock();
+        }
+        disarmNewGameConfirmation();
+        const started = game.startNewCampaign();
+        updateSelectedLevelLabel();
+        if (started) {
+          showLevelTransition(state.currentLevelConfig);
+        }
+      });
+    }
 
     const handleResize = () => {
       renderer.resize();
